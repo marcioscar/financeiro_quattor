@@ -22,3 +22,32 @@ export function despesaCaiNoMesCivil(
 		dt.getUTCFullYear() === ano && dt.getUTCMonth() + 1 === mes
 	);
 }
+
+/** Hoje em Brasília como meia-noite UTC (mesmo critério das datas gravadas). */
+export function hojeDataCivilUTC(): Date {
+	const hoje = new Date().toLocaleDateString("en-CA", {
+		timeZone: "America/Sao_Paulo",
+	}); // YYYY-MM-DD
+	const [y, m, d] = hoje.split("-").map(Number);
+	return new Date(Date.UTC(y, m - 1, d));
+}
+
+/**
+ * Dias de vencimento a destacar na home, como datas civis `YYYY-MM-DD`
+ * (inclusivas). Em dia útil (ter–sex) é só hoje. No sábado, domingo e na
+ * segunda é sáb → seg: título que vence no fim de semana pode ser pago na
+ * segunda sem juros, então os três dias se pagam juntos.
+ */
+export function janelaVencimentos(): { de: string; ate: string } {
+	const hoje = hojeDataCivilUTC();
+	const diaSemana = hoje.getUTCDay(); // 0 = dom, 1 = seg, 6 = sáb
+	const deslocar = (dias: number) => {
+		const d = new Date(hoje);
+		d.setUTCDate(d.getUTCDate() + dias);
+		return d.toISOString().slice(0, 10);
+	};
+	if (diaSemana === 6) return { de: deslocar(0), ate: deslocar(2) };
+	if (diaSemana === 0) return { de: deslocar(-1), ate: deslocar(1) };
+	if (diaSemana === 1) return { de: deslocar(-2), ate: deslocar(0) };
+	return { de: deslocar(0), ate: deslocar(0) };
+}

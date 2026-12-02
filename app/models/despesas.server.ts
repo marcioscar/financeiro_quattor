@@ -147,3 +147,16 @@ export async function getContasAPagar() {
 		orderBy: { data: "asc" },
 	});
 }
+/** Contas em aberto (pago = false) com vencimento entre `de` e `ate` (YYYY-MM-DD, inclusivos). */
+export async function getContasAPagarNoPeriodo(de: string, ate: string) {
+	return db.despesas.findMany({
+		where: {
+			pago: false,
+			data: {
+				gte: new Date(`${de}T00:00:00.000Z`),
+				lte: new Date(`${ate}T23:59:59.999Z`),
+			},
+		},
+		orderBy: { data: "asc" },
+	});
+}

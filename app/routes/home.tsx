@@ -1,19 +1,29 @@
 import { useRef, useMemo } from "react";
-import { useLoaderData, useSearchParams, useFetcher } from "react-router";
+import { Link, useLoaderData, useSearchParams, useFetcher } from "react-router";
 import type { Route } from "./+types/home";
 import { getAlunosAtivos, getCancelamentosNoMes } from "~/models/evo.server";
 import {
 	getDespesasFixasDoMes,
 	getDespesasPorCategoriaDoMes,
 	getDespesasTotaisDoMes,
+	getContasAPagarNoPeriodo,
 } from "~/models/despesas.server";
+import { janelaVencimentos } from "~/lib/despesas-calendar";
 import {
 	getRecebimentosDoMesAtual,
 	salvarContasReceber,
 } from "~/models/recebimentos.server";
 import { getFaturamentoDoMes } from "~/models/receitas.server";
 import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import {
+	Card,
+	CardAction,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "~/components/ui/card";
+import { Badge } from "~/components/ui/badge";
 import {
 	Select,
 	SelectContent,
@@ -36,6 +46,8 @@ import {
 	BarChart3,
 	PieChart as PieChartIcon,
 	Upload,
+	CalendarClock,
+	Barcode,
 } from "lucide-react";
 import {
 	Bar,
@@ -184,6 +196,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 		faturamentoMes,
 		despesasTotaisMes,
 		composicaoDespesas,
+		vencimentos,
 	] = await Promise.all([
 		getAlunosAtivos(new Date()),
 		getRecebimentosDoMesAtual(),
@@ -192,6 +205,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 		getFaturamentoDoMes(dataReferencia),
 		getDespesasTotaisDoMes(ano, mes),
 		getDespesasPorCategoriaDoMes(ano, mes),
+		carregarVencimentos(),
 	]);
 
 	return {
@@ -208,8 +222,40 @@ export async function loader({ request }: Route.LoaderArgs) {
 		despesasFixasMes: despesasFixas,
 		faturamentoMes,
 		despesasTotaisMes,
+		vencimentos,
 	};
 }
+
+/** Títulos em aberto que vencem hoje (ou no fim de semana, sáb → seg). */
+async function carregarVencimentos() {
+	const janela = janelaVencimentos();
+	const contas = await getContasAPagarNoPeriodo(janela.de, janela.ate);
+	const itens = contas.map((c) => ({
+		id: c.id,
+		conta: c.conta ?? null,
+		descricao: c.descricao ?? null,
+		valor: Number(c.valor || 0),
+		data: c.data ? c.data.toISOString().slice(0, 10) : null,
+		boleto: c.boleto_path || null,
+	}));
+	return {
+		...janela,
+		itens,
+		total: itens.reduce((soma, i) => soma + i.valor, 0),
+	};
+}
+
+const DIAS_SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+
+/** `2026-12-05` → `sáb 05/12` (data civil, sem fuso). */
+function formatarDiaVencimento(iso: string) {
+	const [y, m, d] = iso.split("-").map(Number);
+	const dia = DIAS_SEMANA[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+	return `${dia} ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}`;
+}
+
+const formatBRL = (v: number) =>
+	new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);
 
 export default function Home() {
 	const [searchParams, setSearchParams] = useSearchParams();
@@ -229,6 +275,7 @@ export default function Home() {
 		despesasFixasMes,
 		faturamentoMes,
 		despesasTotaisMes,
+		vencimentos,
 	} = useLoaderData<typeof loader>();
 
 	const chartConfig = {
@@ -292,6 +339,7 @@ export default function Home() {
 
 	return (
 		<div className='space-y-6'>
+			<VencimentosCard vencimentos={vencimentos} />
 			<div className='flex flex-wrap items-center gap-4'>
 				<div className='flex items-center gap-2'>
 					<Calendar className='h-5 w-5 text-muted-foreground' />
@@ -324,7 +372,11 @@ export default function Home() {
 							))}
 						</SelectContent>
 					</Select>
-					<fetcher.Form method="post" className="flex items-center">
+					<fetcher.Form
+						method="post"
+						encType="multipart/form-data"
+						className="flex items-center"
+					>
 						<input type="hidden" name="intent" value="upload_contas_receber" />
 						<input
 							ref={fileInputRef}
@@ -335,7 +387,10 @@ export default function Home() {
 							onChange={(e) => {
 								const form = e.target.form;
 								if (form && e.target.files?.[0]) {
-									fetcher.submit(form, { method: "post" });
+									fetcher.submit(form, {
+										method: "post",
+										encType: "multipart/form-data",
+									});
 								}
 							}}
 						/>
@@ -715,5 +770,79 @@ export default function Home() {
 				</CardContent>
 			</Card>
 		</div>
+	);
+}
+
+function VencimentosCard({
+	vencimentos,
+}: {
+	vencimentos: Awaited<ReturnType<typeof loader>>["vencimentos"];
+}) {
+	const { de, ate, itens, total } = vencimentos;
+	const periodo =
+		de === ate
+			? "hoje"
+			: `de ${formatarDiaVencimento(de)} a ${formatarDiaVencimento(ate)}`;
+
+	return (
+		<Card
+			className={
+				itens.length > 0
+					? "border-amber-400/60 bg-amber-50/60 dark:bg-amber-950/20"
+					: undefined
+			}>
+			<CardHeader>
+				<CardDescription className='flex items-center gap-2'>
+					<CalendarClock className='size-4' />
+					<Link to='/contas' className='hover:underline'>
+						Vencimentos {periodo}
+					</Link>
+				</CardDescription>
+				<CardTitle className='text-xl tabular-nums font-light font-mono'>
+					{itens.length > 0 ? formatBRL(total) : "Nada vencendo"}
+				</CardTitle>
+				{itens.length > 0 ? (
+					<CardAction>
+						<Badge variant='outline' className='whitespace-nowrap text-xs'>
+							{itens.length} {itens.length === 1 ? "título" : "títulos"}
+						</Badge>
+					</CardAction>
+				) : null}
+			</CardHeader>
+			{itens.length > 0 ? (
+				<CardContent>
+					<ul className='divide-y text-sm'>
+						{itens.map((item) => (
+							<li key={item.id} className='flex items-center gap-3 py-2'>
+								{de !== ate && item.data ? (
+									<span className='w-20 shrink-0 text-muted-foreground'>
+										{formatarDiaVencimento(item.data)}
+									</span>
+								) : null}
+								<span className='min-w-0 flex-1 truncate'>
+									{item.descricao || item.conta || "—"}
+									{item.descricao && item.conta ? (
+										<span className='text-muted-foreground'> · {item.conta}</span>
+									) : null}
+								</span>
+								{item.boleto && /^https?:\/\//.test(item.boleto) ? (
+									<a
+										href={item.boleto}
+										target='_blank'
+										rel='noopener noreferrer'
+										title='Ver boleto'
+										className='text-orange-500 hover:text-orange-600'>
+										<Barcode className='size-4' />
+									</a>
+								) : null}
+								<span className='w-28 shrink-0 text-right font-mono tabular-nums'>
+									{formatBRL(item.valor)}
+								</span>
+							</li>
+						))}
+					</ul>
+				</CardContent>
+			) : null}
+		</Card>
 	);
 }
