@@ -1,4 +1,4 @@
-import { limitesMesCivilUTC } from "~/lib/despesas-calendar";
+import { janelaVencimentos, limitesMesCivilUTC } from "~/lib/despesas-calendar";
 import { db } from "~/db.server";
 
 export async function createDespesa(data: {
@@ -159,4 +159,23 @@ export async function getContasAPagarNoPeriodo(de: string, ate: string) {
 		},
 		orderBy: { data: "asc" },
 	});
+}
+
+/** Títulos em aberto que vencem hoje (ou no fim de semana, sáb → seg). */
+export async function getVencimentosDoDia() {
+	const janela = janelaVencimentos();
+	const contas = await getContasAPagarNoPeriodo(janela.de, janela.ate);
+	const itens = contas.map((c) => ({
+		id: c.id,
+		conta: c.conta ?? null,
+		descricao: c.descricao ?? null,
+		valor: Number(c.valor || 0),
+		data: c.data ? c.data.toISOString().slice(0, 10) : null,
+		boleto: c.boleto_path || null,
+	}));
+	return {
+		...janela,
+		itens,
+		total: itens.reduce((soma, i) => soma + i.valor, 0),
+	};
 }

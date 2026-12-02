@@ -6,9 +6,8 @@ import {
 	getDespesasFixasDoMes,
 	getDespesasPorCategoriaDoMes,
 	getDespesasTotaisDoMes,
-	getContasAPagarNoPeriodo,
+	getVencimentosDoDia,
 } from "~/models/despesas.server";
-import { janelaVencimentos } from "~/lib/despesas-calendar";
 import {
 	getRecebimentosDoMesAtual,
 	salvarContasReceber,
@@ -67,6 +66,7 @@ import {
 	ChartTooltip,
 	ChartTooltipContent,
 } from "~/components/ui/chart";
+import { formatarDiaVencimento } from "~/lib/despesas-calendar";
 import { sincronizarDespesasSalarios } from "~/models/folha-despesas.server";
 
 const MESES_NOME = [
@@ -205,7 +205,7 @@ export async function loader({ request }: Route.LoaderArgs) {
 		getFaturamentoDoMes(dataReferencia),
 		getDespesasTotaisDoMes(ano, mes),
 		getDespesasPorCategoriaDoMes(ano, mes),
-		carregarVencimentos(),
+		getVencimentosDoDia(),
 	]);
 
 	return {
@@ -226,33 +226,6 @@ export async function loader({ request }: Route.LoaderArgs) {
 	};
 }
 
-/** Títulos em aberto que vencem hoje (ou no fim de semana, sáb → seg). */
-async function carregarVencimentos() {
-	const janela = janelaVencimentos();
-	const contas = await getContasAPagarNoPeriodo(janela.de, janela.ate);
-	const itens = contas.map((c) => ({
-		id: c.id,
-		conta: c.conta ?? null,
-		descricao: c.descricao ?? null,
-		valor: Number(c.valor || 0),
-		data: c.data ? c.data.toISOString().slice(0, 10) : null,
-		boleto: c.boleto_path || null,
-	}));
-	return {
-		...janela,
-		itens,
-		total: itens.reduce((soma, i) => soma + i.valor, 0),
-	};
-}
-
-const DIAS_SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
-
-/** `2026-12-05` → `sáb 05/12` (data civil, sem fuso). */
-function formatarDiaVencimento(iso: string) {
-	const [y, m, d] = iso.split("-").map(Number);
-	const dia = DIAS_SEMANA[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
-	return `${dia} ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}`;
-}
 
 const formatBRL = (v: number) =>
 	new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v);

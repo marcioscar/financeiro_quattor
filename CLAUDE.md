@@ -69,6 +69,9 @@ POCKETBASE_COLLECTION         # default: arquivos_compartilhados
 POCKETBASE_FIELD              # default: documento
 EVO_USER                      # EVO/W12 API: academy DNS
 EVO_SECRET                    # EVO/W12 API: secret key
+TELEGRAM_BOT_TOKEN            # alerta de vencimentos (bot do @BotFather)
+TELEGRAM_CHAT_ID              # um ou mais chat ids, separados por vírgula
+ALERTA_TOKEN                  # protege GET /api/alerta-vencimentos?token=...
 ```
 
 ### Deployment
