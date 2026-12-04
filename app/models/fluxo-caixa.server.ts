@@ -216,7 +216,7 @@ export async function montarFluxoCaixa(hoje: string, ate: string): Promise<Fluxo
 }
 
 /**
- * O que já entrou e saiu de `desde` (nunca antes de 01/12/2026) até ontem:
+ * O que já entrou e saiu de `desde` (nunca antes de 01/12/2026) até hoje, inclusive:
  * receitas lançadas e despesas pagas. Leva o saldo informado até o saldo de
  * hoje, de onde o fluxo previsto parte.
  */
@@ -224,11 +224,11 @@ export async function movimentoRealizado(desdeISO: string, hoje: string) {
 	const desde = desdeISO < INICIO_FLUXO ? INICIO_FLUXO : desdeISO;
 	const [receitas, despesas] = await Promise.all([
 		db.receitas.findMany({
-			where: { data: { gte: dataDoDiaISO(desde), lt: dataDoDiaISO(hoje) } },
+			where: { data: { gte: dataDoDiaISO(desde), lte: dataDoDiaISO(hoje) } },
 			select: { valor: true },
 		}),
 		db.despesas.findMany({
-			where: { pago: true, data: { gte: dataDoDiaISO(desde), lt: dataDoDiaISO(hoje) } },
+			where: { pago: true, data: { gte: dataDoDiaISO(desde), lte: dataDoDiaISO(hoje) } },
 			select: { valor: true },
 		}),
 	]);

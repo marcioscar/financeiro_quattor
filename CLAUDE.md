@@ -52,7 +52,7 @@ Routes in `app/routes/*.tsx` handle both loader (data fetching) and action (muta
 
 ### Fluxo de caixa
 
-`/fluxo_caixa` (mesmo esquema do brassacoAdm) mostra o fluxo **previsto**, só a partir de `INICIO_FLUXO` (01/12/2026, `app/lib/fluxo.ts`). As entradas vêm das parcelas de cartão e dos cheques ainda "previsto" na coleção `Recebivel` do recepcao. Essa coleção é só lida daqui. O valor de cada parcela é o bruto × a relação líquido/bruto medida nos depósitos da Stone (`stone_arquivos`). As saídas são as despesas não pagas e a folha não paga. Os saldos que o usuário informa ficam em `saldos`, e a eles se somam as receitas e as despesas pagas até ontem.
+`/fluxo_caixa` (mesmo esquema do brassacoAdm) mostra o fluxo **previsto**, só a partir de `INICIO_FLUXO` (01/12/2026, `app/lib/fluxo.ts`). As entradas vêm das parcelas de cartão e dos cheques ainda "previsto" na coleção `Recebivel` do recepcao. Essa coleção é só lida daqui. O valor de cada parcela é o bruto × a relação líquido/bruto medida nos depósitos da Stone (`stone_arquivos`). As saídas são as despesas não pagas e a folha não paga. Os saldos que o usuário informa ficam em `saldos`, e a eles se somam as receitas e as despesas pagas até hoje (o previsto de hoje só tem o que ainda está em aberto).
 
 ### Repasse de professores (código vindo do recepcao)
 

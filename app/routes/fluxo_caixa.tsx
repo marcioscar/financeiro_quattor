@@ -466,10 +466,10 @@ function QuadroSaldos({
 						<span className='font-mono tabular-nums'>
 							= {formatCurrencyBRL(total)} em {datas.map(diaCurto).join(", ")}
 						</span>
-						{datas[0] && datas[0] < hoje ? (
+						{realizado.recebido || realizado.pago ? (
 							<span className='font-mono tabular-nums'>
 								+ recebido {formatCurrencyBRL(realizado.recebido)} − pago {formatCurrencyBRL(realizado.pago)} até
-								ontem = <strong>{formatCurrencyBRL(saldoHoje)} hoje</strong>
+								hoje = <strong>{formatCurrencyBRL(saldoHoje)}</strong>
 							</span>
 						) : null}
 						{datas.length > 1 ? (
@@ -486,6 +486,7 @@ function QuadroSaldos({
 				<Button size='sm' variant='outline' onClick={abrir}>
 					<Pencil className='size-4' /> {saldos.length ? "Atualizar saldos" : "Informar saldos"}
 				</Button>
+				{saldos.length ? <ConferenciaBanco calculado={saldoHoje} /> : null}
 			</div>
 		);
 	}
@@ -495,7 +496,7 @@ function QuadroSaldos({
 			<span className='font-medium'>Saldos (bancos e dinheiro em caixa)</span>
 			<span className='text-xs text-muted-foreground'>
 				Saldo no início do dia informado, antes dos movimentos dele. O que foi lançado em Receitas e pago em
-				Despesas a partir dessa data é somado até ontem.
+				Despesas a partir dessa data é somado até hoje; o fluxo de hoje em diante só tem o que ainda está em aberto.
 			</span>
 			{linhas.map((l, i) => (
 				<div key={i} className='flex flex-wrap items-center gap-2'>
@@ -542,6 +543,45 @@ function QuadroSaldos({
 				</Button>
 				{invalido ? <span className='text-red-600'>Valor inválido</span> : null}
 			</div>
+		</div>
+	);
+}
+
+/**
+ * Confere o saldo calculado (saldos informados + recebido − pago até hoje) com
+ * o que o banco mostra agora. Não grava nada: é só para ver se está batendo.
+ */
+function ConferenciaBanco({ calculado }: { calculado: number }) {
+	const [texto, setTexto] = useState("");
+	const banco = parseValorBR(texto);
+	const temValor = Number.isFinite(banco);
+	const diferenca = temValor ? banco - calculado : 0;
+	const bate = Math.abs(diferenca) < 0.01;
+	return (
+		<div className='flex w-full flex-wrap items-center gap-3 border-t pt-2'>
+			<span className='font-medium'>Conferir com o banco</span>
+			<Input
+				placeholder='Saldo no banco agora'
+				inputMode='decimal'
+				value={texto}
+				onChange={(e) => setTexto(e.target.value)}
+				className='w-[200px] text-right font-mono'
+			/>
+			<span className='font-mono tabular-nums text-muted-foreground'>calculado {formatCurrencyBRL(calculado)}</span>
+			{temValor ? (
+				bate ? (
+					<span className='text-green-700'>está batendo ✓</span>
+				) : (
+					<span className={`font-mono tabular-nums ${diferenca < 0 ? "text-red-600" : "text-amber-600"}`}>
+						diferença {formatCurrencyBRL(diferenca)}{" "}
+						<span className='font-sans text-xs text-muted-foreground'>
+							{diferenca > 0
+								? "(o banco tem mais: falta lançar receita, ex.: conciliar cartão ou importar o extrato, ou há despesa marcada paga que ainda não saiu)"
+								: "(o banco tem menos: falta lançar ou marcar como paga alguma despesa, ou há receita lançada que ainda não caiu)"}
+						</span>
+					</span>
+				)
+			) : null}
 		</div>
 	);
 }
