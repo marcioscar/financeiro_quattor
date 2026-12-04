@@ -7,6 +7,7 @@ import {
 	SidebarGroupContent,
 	SidebarGroupLabel,
 	SidebarHeader,
+	SidebarRail,
 	SidebarMenu,
 	SidebarMenuButton,
 	SidebarMenuItem,
@@ -60,7 +61,8 @@ export function AppSidebar() {
 					<SidebarGroupContent>
 						<SidebarMenu>
 							<SidebarMenuItem>
-								<SidebarMenuButton asChild isActive={location.pathname === "/"}>
+								<SidebarMenuButton
+									tooltip='Home' asChild isActive={location.pathname === "/"}>
 									<Link to='/'>
 										<Home />
 										<span>Home</span>
@@ -69,6 +71,7 @@ export function AppSidebar() {
 							</SidebarMenuItem>
 							<SidebarMenuItem>
 								<SidebarMenuButton
+									tooltip='Despesas'
 									asChild
 									isActive={location.pathname === "/despesas"}>
 									<Link to='/despesas'>
@@ -79,6 +82,7 @@ export function AppSidebar() {
 							</SidebarMenuItem>
 							<SidebarMenuItem>
 								<SidebarMenuButton
+									tooltip='Contas a pagar'
 									asChild
 									isActive={location.pathname === "/contas"}>
 									<Link to='/contas'>
@@ -89,6 +93,7 @@ export function AppSidebar() {
 							</SidebarMenuItem>
 							<SidebarMenuItem>
 								<SidebarMenuButton
+									tooltip='Receitas'
 									asChild
 									isActive={location.pathname === "/receitas"}>
 									<Link to='/receitas'>
@@ -99,6 +104,7 @@ export function AppSidebar() {
 							</SidebarMenuItem>
 							<SidebarMenuItem>
 								<SidebarMenuButton
+									tooltip='Folha'
 									asChild
 									isActive={location.pathname === "/folha"}>
 									<Link to='/folha'>
@@ -109,6 +115,7 @@ export function AppSidebar() {
 							</SidebarMenuItem>
 							<SidebarMenuItem>
 								<SidebarMenuButton
+									tooltip='Treinos'
 									asChild
 									isActive={location.pathname === "/treinos"}>
 									<Link to='/treinos'>
@@ -119,6 +126,7 @@ export function AppSidebar() {
 							</SidebarMenuItem>
 							<SidebarMenuItem>
 								<SidebarMenuButton
+									tooltip='Ponto'
 									asChild
 									isActive={location.pathname === "/ponto"}>
 									<Link to='/ponto'>
@@ -129,6 +137,7 @@ export function AppSidebar() {
 							</SidebarMenuItem>
 							<SidebarMenuItem>
 								<SidebarMenuButton
+									tooltip='Repasse professores'
 									asChild
 									isActive={location.pathname === "/repasse-professores"}>
 									<Link to='/repasse-professores'>
@@ -139,6 +148,7 @@ export function AppSidebar() {
 							</SidebarMenuItem>
 							<SidebarMenuItem>
 								<SidebarMenuButton
+									tooltip='Cancelamentos'
 									asChild
 									isActive={location.pathname === "/cancelamentos"}>
 									<Link to='/cancelamentos'>
@@ -149,6 +159,7 @@ export function AppSidebar() {
 							</SidebarMenuItem>
 							<SidebarMenuItem>
 								<SidebarMenuButton
+									tooltip='Notas Fiscais'
 									asChild
 									isActive={location.pathname === "/notas-fiscais"}>
 									<Link to='/notas-fiscais'>
@@ -161,6 +172,7 @@ export function AppSidebar() {
 					</SidebarGroupContent>
 				</SidebarGroup>
 			</SidebarContent>
+			<SidebarRail />
 		</Sidebar>
 	);
 }
