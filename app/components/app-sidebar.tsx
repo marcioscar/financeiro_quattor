@@ -1,5 +1,21 @@
+import { useState } from "react";
 import { Link, useLocation } from "react-router";
-import { Home, GraduationCap, CreditCard, TrendingUp } from "lucide-react";
+import {
+	BanknoteArrowDown,
+	BanknoteArrowUp,
+	ChevronRight,
+	CircleX,
+	Clock,
+	CreditCard,
+	Dumbbell,
+	GraduationCap,
+	HandCoins,
+	LayoutDashboard,
+	ReceiptText,
+	TrendingUp,
+	UserPen,
+	type LucideIcon,
+} from "lucide-react";
 import {
 	Sidebar,
 	SidebarContent,
@@ -7,25 +23,95 @@ import {
 	SidebarGroupContent,
 	SidebarGroupLabel,
 	SidebarHeader,
-	SidebarRail,
 	SidebarMenu,
 	SidebarMenuButton,
 	SidebarMenuItem,
+	SidebarRail,
+	useSidebar,
 } from "~/components/ui/sidebar";
-import {
-	BanknoteArrowUp,
-	BanknoteArrowDown,
-	ShoppingCart,
-	UserPen,
-	Clock,
-	HandCoins,
-	CircleX,
-	Dumbbell,
-	ReceiptText,
-} from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "~/components/ui/collapsible";
+
+type ItemMenu = { titulo: string; url: string; icone: LucideIcon; cor: string };
+type GrupoMenu = { titulo: string; itens: ItemMenu[] };
+
+const GRUPOS: GrupoMenu[] = [
+	{
+		titulo: "Financeiro",
+		itens: [
+			{ titulo: "Receitas", url: "/receitas", icone: BanknoteArrowUp, cor: "text-emerald-600" },
+			{ titulo: "Despesas", url: "/despesas", icone: BanknoteArrowDown, cor: "text-rose-600" },
+			{ titulo: "Contas a pagar", url: "/contas", icone: HandCoins, cor: "text-amber-600" },
+			{ titulo: "Fluxo de caixa", url: "/fluxo_caixa", icone: TrendingUp, cor: "text-teal-600" },
+			{ titulo: "Conciliação", url: "/conciliacao", icone: CreditCard, cor: "text-sky-600" },
+			{ titulo: "Notas fiscais", url: "/notas-fiscais", icone: ReceiptText, cor: "text-indigo-600" },
+		],
+	},
+	{
+		titulo: "Equipe",
+		itens: [
+			{ titulo: "Folha", url: "/folha", icone: UserPen, cor: "text-blue-600" },
+			{ titulo: "Ponto", url: "/ponto", icone: Clock, cor: "text-orange-500" },
+			{ titulo: "Repasse professores", url: "/repasse-professores", icone: GraduationCap, cor: "text-violet-600" },
+		],
+	},
+	{
+		titulo: "Academia",
+		itens: [
+			{ titulo: "Treinos", url: "/treinos", icone: Dumbbell, cor: "text-yellow-600" },
+			{ titulo: "Cancelamentos", url: "/cancelamentos", icone: CircleX, cor: "text-red-500" },
+		],
+	},
+];
+
+function ativo(pathname: string, url: string) {
+	return pathname === url || pathname.startsWith(`${url}/`) || pathname.startsWith(`${url}.`);
+}
+
+function Item({ item, pathname }: { item: ItemMenu; pathname: string }) {
+	const Icone = item.icone;
+	return (
+		<SidebarMenuItem>
+			<SidebarMenuButton tooltip={item.titulo} asChild isActive={ativo(pathname, item.url)}>
+				<Link to={item.url}>
+					<Icone className={`size-4 ${item.cor}`} />
+					<span>{item.titulo}</span>
+				</Link>
+			</SidebarMenuButton>
+		</SidebarMenuItem>
+	);
+}
+
+/** Grupo que abre e fecha. Começa aberto se tiver a tela atual; recolhido no modo ícone mostra tudo. */
+function Grupo({ grupo, pathname }: { grupo: GrupoMenu; pathname: string }) {
+	const { state, isMobile } = useSidebar();
+	const temAtivo = grupo.itens.some((i) => ativo(pathname, i.url));
+	const [aberto, setAberto] = useState(true);
+	const soIcones = state === "collapsed" && !isMobile;
+	return (
+		<Collapsible open={soIcones || aberto || temAtivo} onOpenChange={setAberto} className='group/grupo'>
+			<SidebarGroup className='py-1'>
+				<SidebarGroupLabel asChild>
+					<CollapsibleTrigger className='w-full uppercase tracking-wider text-[11px] hover:text-sidebar-foreground'>
+						{grupo.titulo}
+						<ChevronRight className='ml-auto size-3.5 transition-transform group-data-[state=open]/grupo:rotate-90' />
+					</CollapsibleTrigger>
+				</SidebarGroupLabel>
+				<CollapsibleContent>
+					<SidebarGroupContent>
+						<SidebarMenu>
+							{grupo.itens.map((item) => (
+								<Item key={item.url} item={item} pathname={pathname} />
+							))}
+						</SidebarMenu>
+					</SidebarGroupContent>
+				</CollapsibleContent>
+			</SidebarGroup>
+		</Collapsible>
+	);
+}
 
 export function AppSidebar() {
-	const location = useLocation();
+	const { pathname } = useLocation();
 
 	return (
 		<Sidebar collapsible='icon'>
@@ -35,164 +121,30 @@ export function AppSidebar() {
 						<SidebarMenuButton asChild size='lg'>
 							<Link to='/' className='flex items-center gap-2'>
 								{/* Logo - visível quando sidebar aberta */}
-								<div className='flex min-w-0 flex-1 items-center overflow-hidden  group-data-[collapsible=icon]:hidden'>
-									<img
-										src='/logo_quattor.webp'
-										alt='Quattor'
-										className='h-8 w-auto object-left'
-									/>
+								<div className='flex min-w-0 flex-1 items-center overflow-hidden group-data-[collapsible=icon]:hidden'>
+									<img src='/logo_quattor.webp' alt='Quattor' className='h-8 w-auto object-left' />
 								</div>
 								{/* Ícone - visível quando sidebar fechada */}
-								<div className='hidden size-8 shrink-0 items-center justify-center overflow-hidden  group-data-[collapsible=icon]:flex'>
-									<img
-										src='/bolas.webp'
-										alt='Quattor'
-										className='size-8 object-contain'
-									/>
+								<div className='hidden size-8 shrink-0 items-center justify-center overflow-hidden group-data-[collapsible=icon]:flex'>
+									<img src='/bolas.webp' alt='Quattor' className='size-8 object-contain' />
 								</div>
 							</Link>
 						</SidebarMenuButton>
 					</SidebarMenuItem>
 				</SidebarMenu>
 			</SidebarHeader>
-			<SidebarContent>
-				<SidebarGroup>
-					<SidebarGroupLabel>Navegação</SidebarGroupLabel>
-					<SidebarGroupContent>
-						<SidebarMenu>
-							<SidebarMenuItem>
-								<SidebarMenuButton
-									tooltip='Home' asChild isActive={location.pathname === "/"}>
-									<Link to='/'>
-										<Home />
-										<span>Home</span>
-									</Link>
-								</SidebarMenuButton>
-							</SidebarMenuItem>
-							<SidebarMenuItem>
-								<SidebarMenuButton
-									tooltip='Despesas'
-									asChild
-									isActive={location.pathname === "/despesas"}>
-									<Link to='/despesas'>
-										<BanknoteArrowDown className='size-4 text-red-600' />
-										<span>Despesas</span>
-									</Link>
-								</SidebarMenuButton>
-							</SidebarMenuItem>
-							<SidebarMenuItem>
-								<SidebarMenuButton
-									tooltip='Contas a pagar'
-									asChild
-									isActive={location.pathname === "/contas"}>
-									<Link to='/contas'>
-										<HandCoins className='size-4 text-green-600' />
-										<span>Contas a pagar</span>
-									</Link>
-								</SidebarMenuButton>
-							</SidebarMenuItem>
-							<SidebarMenuItem>
-								<SidebarMenuButton
-									tooltip='Receitas'
-									asChild
-									isActive={location.pathname === "/receitas"}>
-									<Link to='/receitas'>
-										<BanknoteArrowUp className='size-4 text-green-600' />
-										<span>Receitas</span>
-									</Link>
-								</SidebarMenuButton>
-							</SidebarMenuItem>
-							<SidebarMenuItem>
-								<SidebarMenuButton
-									tooltip='Folha'
-									asChild
-									isActive={location.pathname === "/folha"}>
-									<Link to='/folha'>
-										<UserPen className='size-4 text-blue-600' />
-										<span>Folha</span>
-									</Link>
-								</SidebarMenuButton>
-							</SidebarMenuItem>
-							<SidebarMenuItem>
-								<SidebarMenuButton
-									tooltip='Treinos'
-									asChild
-									isActive={location.pathname === "/treinos"}>
-									<Link to='/treinos'>
-										<Dumbbell className='size-4 text-yellow-600' />
-										<span>Treinos</span>
-									</Link>
-								</SidebarMenuButton>
-							</SidebarMenuItem>
-							<SidebarMenuItem>
-								<SidebarMenuButton
-									tooltip='Ponto'
-									asChild
-									isActive={location.pathname === "/ponto"}>
-									<Link to='/ponto'>
-										<Clock className='size-4 text-orange-400-600' />
-										<span>Ponto</span>
-									</Link>
-								</SidebarMenuButton>
-							</SidebarMenuItem>
-							<SidebarMenuItem>
-								<SidebarMenuButton
-									tooltip='Repasse professores'
-									asChild
-									isActive={location.pathname === "/repasse-professores"}>
-									<Link to='/repasse-professores'>
-										<GraduationCap className='size-4 text-emerald-600' />
-										<span>Repasse professores</span>
-									</Link>
-								</SidebarMenuButton>
-							</SidebarMenuItem>
-							<SidebarMenuItem>
-								<SidebarMenuButton
-									tooltip='Cancelamentos'
-									asChild
-									isActive={location.pathname === "/cancelamentos"}>
-									<Link to='/cancelamentos'>
-										<CircleX className='size-4 text-orange-400-600' />
-										<span>Cancelamentos</span>
-									</Link>
-								</SidebarMenuButton>
-							</SidebarMenuItem>
-							<SidebarMenuItem>
-								<SidebarMenuButton
-									tooltip='Notas Fiscais'
-									asChild
-									isActive={location.pathname === "/notas-fiscais"}>
-									<Link to='/notas-fiscais'>
-										<ReceiptText className='size-4 text-green-600' />
-										<span>Notas Fiscais</span>
-									</Link>
-								</SidebarMenuButton>
-							</SidebarMenuItem>
-							<SidebarMenuItem>
-								<SidebarMenuButton
-									tooltip='Conciliação'
-									asChild
-									isActive={location.pathname === "/conciliacao"}>
-									<Link to='/conciliacao'>
-										<CreditCard className='size-4 text-sky-600' />
-										<span>Conciliação</span>
-									</Link>
-								</SidebarMenuButton>
-							</SidebarMenuItem>
-							<SidebarMenuItem>
-								<SidebarMenuButton
-									tooltip='Fluxo de caixa'
-									asChild
-									isActive={location.pathname === "/fluxo_caixa"}>
-									<Link to='/fluxo_caixa'>
-										<TrendingUp className='size-4 text-teal-600' />
-										<span>Fluxo de caixa</span>
-									</Link>
-								</SidebarMenuButton>
-							</SidebarMenuItem>
-						</SidebarMenu>
-					</SidebarGroupContent>
+			<SidebarContent className='gap-0'>
+				<SidebarGroup className='pb-1'>
+					<SidebarMenu>
+						<Item
+							item={{ titulo: "Painel", url: "/", icone: LayoutDashboard, cor: "text-slate-700" }}
+							pathname={pathname === "/" ? "/" : "-"}
+						/>
+					</SidebarMenu>
 				</SidebarGroup>
+				{GRUPOS.map((g) => (
+					<Grupo key={g.titulo} grupo={g} pathname={pathname} />
+				))}
 			</SidebarContent>
 			<SidebarRail />
 		</Sidebar>

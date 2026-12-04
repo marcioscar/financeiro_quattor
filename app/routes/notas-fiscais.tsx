@@ -2,8 +2,8 @@ import { useRef } from "react";
 import { useFetcher, useSearchParams } from "react-router";
 import {
 	AlertCircle,
-	Mail,
-	MailX,
+	FileWarning,
+	History,
 	ReceiptText,
 	Scale,
 	Upload,
@@ -128,8 +128,6 @@ export default function NotasFiscais({ loaderData }: Route.ComponentProps) {
 		setSearchParams(params);
 	}
 
-	const quantidadeEnviadas = resumo.notas.filter((n) => n.enviadaPorEmail).length;
-	const quantidadeNaoEnviadas = resumo.quantidade - quantidadeEnviadas;
 	const diferenca = stone.totalBruto - resumo.valorTotal;
 
 	return (
@@ -214,14 +212,6 @@ export default function NotasFiscais({ loaderData }: Route.ComponentProps) {
 				</Alert>
 			)}
 
-			{resumo.erro && (
-				<Alert variant="destructive">
-					<AlertCircle className="size-4" />
-					<AlertTitle>Erro ao consultar a EVO</AlertTitle>
-					<AlertDescription>{resumo.erro}</AlertDescription>
-				</Alert>
-			)}
-
 			<div className="grid gap-4 sm:grid-cols-3">
 				<Card>
 					<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -241,26 +231,24 @@ export default function NotasFiscais({ loaderData }: Route.ComponentProps) {
 				</Card>
 				<Card>
 					<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-						<CardTitle className="text-sm font-medium">
-							Enviadas por e-mail
-						</CardTitle>
-						<Mail className="size-4 text-muted-foreground" />
+						<CardTitle className="text-sm font-medium">Recusadas pela prefeitura</CardTitle>
+						<FileWarning className="size-4 text-muted-foreground" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold">{quantidadeEnviadas}</div>
-						<CardDescription>notas com envio confirmado</CardDescription>
+						<div className={`text-2xl font-bold ${resumo.comErro ? "text-red-600" : ""}`}>
+							{resumo.comErro}
+						</div>
+						<CardDescription>emissões do recepcao com erro no mês (corrigir lá)</CardDescription>
 					</CardContent>
 				</Card>
 				<Card>
 					<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-						<CardTitle className="text-sm font-medium">
-							Não enviadas
-						</CardTitle>
-						<MailX className="size-4 text-muted-foreground" />
+						<CardTitle className="text-sm font-medium">Histórico da EVO</CardTitle>
+						<History className="size-4 text-muted-foreground" />
 					</CardHeader>
 					<CardContent>
-						<div className="text-2xl font-bold">{quantidadeNaoEnviadas}</div>
-						<CardDescription>emitidas mas sem envio por e-mail</CardDescription>
+						<div className="text-2xl font-bold">{resumo.daEvo}</div>
+						<CardDescription>notas antigas, gravadas antes de a EVO ser desativada</CardDescription>
 					</CardContent>
 				</Card>
 			</div>

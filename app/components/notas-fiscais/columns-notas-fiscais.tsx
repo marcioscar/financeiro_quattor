@@ -1,8 +1,8 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
-import { CheckCircle2, XCircle } from "lucide-react";
-import type { NotaFiscalSaidaEVO } from "~/models/evo.server";
+import { FileText } from "lucide-react";
+import type { NotaFiscalSaida } from "~/models/notas-fiscais.server";
 
 const formatadorMoeda = new Intl.NumberFormat("pt-BR", {
 	style: "currency",
@@ -15,7 +15,7 @@ const formatadorData = new Intl.DateTimeFormat("pt-BR", {
 	year: "numeric",
 });
 
-export function getColumnsNotasFiscais(): ColumnDef<NotaFiscalSaidaEVO>[] {
+export function getColumnsNotasFiscais(): ColumnDef<NotaFiscalSaida>[] {
 	return [
 		{
 			accessorKey: "numero",
@@ -46,13 +46,25 @@ export function getColumnsNotasFiscais(): ColumnDef<NotaFiscalSaidaEVO>[] {
 			cell: ({ row }) => row.original.status ?? "-",
 		},
 		{
-			accessorKey: "enviadaPorEmail",
-			header: "Enviada",
+			accessorKey: "origem",
+			header: "Emitida por",
+			cell: ({ row }) => (row.original.origem === "recepcao" ? "Recepção" : "EVO (histórico)"),
+		},
+		{
+			accessorKey: "linkDownloadPDF",
+			header: "PDF",
 			cell: ({ row }) =>
-				row.original.enviadaPorEmail ? (
-					<CheckCircle2 className="size-4 text-green-600" />
+				row.original.linkDownloadPDF ? (
+					<a
+						href={row.original.linkDownloadPDF}
+						target="_blank"
+						rel="noopener noreferrer"
+						title="Abrir PDF"
+						className="text-sky-600 hover:text-sky-700">
+						<FileText className="size-4" />
+					</a>
 				) : (
-					<XCircle className="size-4 text-muted-foreground" />
+					"-"
 				),
 		},
 		{

@@ -29,14 +29,13 @@ Routes in `app/routes/*.tsx` handle both loader (data fetching) and action (muta
 ### External integrations
 
 - **PocketBase** (`app/models/pocketbase.server.ts`): file storage for receipts (`recibo_path`) and bank slips (`boleto_path`) attached to `despesas`. Authenticates as admin per upload, retries up to 3 times on 5xx/network errors.
-- **EVO API / W12** (`app/models/evo.server.ts`): fetches active students from `https://evo-integracao-api.w12app.com.br`. Returns Excel (.xlsx) parsed with the `xlsx` package. Auth is Basic (DNS + secret key).
-- **Local Excel file** (`app/dados/Contas_receber.xlsx`): `recebimentos.server.ts` reads this file from disk to sum the "Valor baixa" column. The file is uploaded via the home route action and overwritten at `app/dados/`.
+- **EVO / W12: desativada, não usar.** Alunos ativos, evasão e notas fiscais vêm do banco do recepcao (mesmo Mongo): `models/alunos.server.ts` (planos vigentes, regra igual ao Gerencial do recepcao), `contarCancelamentosNoMes` em `models/cancelamentos.server.ts` (fichas de cancelamento, sem as revertidas) e `models/notas-fiscais.server.ts` (coleção `NotaFiscal`, Focus NFe; o histórico antigo da EVO em `notas_fiscais_mes` é só lido).
 
 ### Route modules
 
 | Route | Purpose |
 |---|---|
-| `home.tsx` | Dashboard with KPI cards and Recharts charts (revenue, expenses, active students, cancellations) |
+| `home.tsx` | Painel: KPIs do mês (faturamento, despesas, lucro, alunos ativos, ticket, ponto de equilíbrio, evasão, em aberto), vencimentos e gráficos |
 | `despesas.tsx` | Expenses CRUD with file upload to PocketBase |
 | `receitas.tsx` | Revenue entries CRUD |
 | `folha.tsx` | Payroll/salary management |
@@ -79,8 +78,6 @@ POCKETBASE_ADMIN_EMAIL
 POCKETBASE_ADMIN_PASSWORD
 POCKETBASE_COLLECTION         # default: arquivos_compartilhados
 POCKETBASE_FIELD              # default: documento
-EVO_USER                      # EVO/W12 API: academy DNS
-EVO_SECRET                    # EVO/W12 API: secret key
 TELEGRAM_BOT_TOKEN            # alerta de vencimentos (bot do @BotFather)
 TELEGRAM_CHAT_ID              # um ou mais chat ids, separados por vírgula
 ALERTA_TOKEN                  # protege GET /api/alerta-vencimentos?token=...

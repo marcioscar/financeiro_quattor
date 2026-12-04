@@ -4,6 +4,7 @@ import {
 	SidebarInset,
 	SidebarProvider,
 	SidebarTrigger,
+	useSidebar,
 } from "~/components/ui/sidebar";
 import { AppSidebar } from "~/components/app-sidebar";
 
@@ -19,20 +20,28 @@ export default function Layout({ loaderData }: Route.ComponentProps) {
 		<SidebarProvider defaultOpen={loaderData.sidebarAberta}>
 			<AppSidebar />
 			<SidebarInset>
-				<header className='flex h-16 shrink-0 items-center gap-2 px-4'>
+				<header className='sticky top-0 z-10 flex h-14 shrink-0 items-center gap-3 border-b bg-background/80 px-4 backdrop-blur'>
 					<SidebarTrigger className='-ml-1' title='Recolher/expandir menu (⌘B)' />
-					<h1 className='flex flex-1 mt-4 justify-center'>
-						<img
-							src='/logo_quattor.webp'
-							alt='Quattor ADM'
-							className='h-14 w-auto object-contain'
-						/>
-					</h1>
+					<div className='h-5 w-px bg-border' />
+					<LogoTopo />
 				</header>
-				<div className='flex-1 overflow-auto p-4'>
+				<div className='flex-1 overflow-auto bg-muted/30 p-4 md:p-6'>
 					<Outlet />
 				</div>
 			</SidebarInset>
 		</SidebarProvider>
+	);
+}
+
+/** Logo no topo só quando o menu está recolhido (aberto, ele já aparece no menu). */
+function LogoTopo() {
+	const { state, isMobile } = useSidebar();
+	return (
+		<span className='flex items-center gap-2'>
+			{state === "collapsed" || isMobile ? (
+				<img src='/logo_quattor.webp' alt='Quattor ADM' className='h-8 w-auto object-contain' />
+			) : null}
+			<span className='text-sm font-medium text-muted-foreground'>Financeiro</span>
+		</span>
 	);
 }

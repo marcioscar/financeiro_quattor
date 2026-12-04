@@ -40,3 +40,27 @@ export async function updateCancelamento(
 		},
 	});
 }
+
+/**
+ * Cancelamentos solicitados no mês (fichas de cancelamento do recepcao, na
+ * mesma coleção `cancelamentos`), sem os revertidos. `data_solicitacao` é a
+ * meia-noite de Brasília em UTC, então o mês vai de 03:00 UTC do dia 1 a
+ * 03:00 UTC do dia 1 seguinte.
+ */
+export async function contarCancelamentosNoMes(ano: number, mes: number): Promise<{ total: number; erro?: string }> {
+	try {
+		const r = (await db.$runCommandRaw({
+			count: "cancelamentos",
+			query: {
+				data_solicitacao: {
+					$gte: { $date: new Date(Date.UTC(ano, mes - 1, 1, 3)).toISOString() },
+					$lt: { $date: new Date(Date.UTC(ano, mes, 1, 3)).toISOString() },
+				},
+				revertidoEm: null,
+			},
+		})) as { n: number };
+		return { total: r.n };
+	} catch (e) {
+		return { total: 0, erro: e instanceof Error ? e.message : String(e) };
+	}
+}
