@@ -1,5 +1,5 @@
 import { db } from "~/db.server";
-import { CARTEIRAS_STONE, INICIO_CONCILIACAO, MAQUINAS_STONE, type TipoCartao } from "~/lib/stone";
+import { CARTEIRAS_STONE, INICIO_DOWNLOAD_STONE, MAQUINAS_STONE, type TipoCartao } from "~/lib/stone";
 import { hojeDataCivilUTC, horaBrasil, somarDiasISO } from "~/lib/despesas-calendar";
 
 /**
@@ -8,7 +8,7 @@ import { hojeDataCivilUTC, horaBrasil, somarDiasISO } from "~/lib/despesas-calen
  * A Stone publica um arquivo por máquina (StoneCode) e por dia, liberado a
  * partir das 5h do dia seguinte. Daqui só interessa `payments`: os depósitos
  * que a Stone fez no banco naquele dia. Baixamos os dias em ordem, sem
- * buracos, desde `INICIO_CONCILIACAO`, e gravamos um registro por máquina e
+ * buracos, desde `INICIO_DOWNLOAD_STONE`, e gravamos um registro por máquina e
  * dia em `stone_arquivos`. Baixar de novo o mesmo dia só atualiza o registro.
  *
  * Mesma integração do brassacoAdm (app/models/stone.server.ts), reduzida aos
@@ -131,17 +131,16 @@ async function gravarArquivo(stoneCode: string, dia: string, arquivo: ArquivoCon
 	else await db.stone_arquivos.create({ data: registro });
 }
 
-/** Dias que faltam baixar de uma máquina, em ordem, até o último disponível. */
+/** Dias que faltam baixar de uma máquina, em ordem, até o último disponível (preenche buracos). */
 async function diasPendentes(stoneCode: string): Promise<string[]> {
-	const ultimo = await db.stone_arquivos.findFirst({
-		where: { stoneCode },
-		orderBy: { data: "desc" },
+	const fim = ultimoDiaDisponivel();
+	const baixados = await db.stone_arquivos.findMany({
+		where: { stoneCode, data: { gte: INICIO_DOWNLOAD_STONE, lte: fim } },
 		select: { data: true },
 	});
-	const inicio = ultimo ? somarDiasISO(ultimo.data, 1) : INICIO_CONCILIACAO;
-	const fim = ultimoDiaDisponivel();
+	const jaTem = new Set(baixados.map((b) => b.data));
 	const dias: string[] = [];
-	for (let d = inicio; d <= fim; d = somarDiasISO(d, 1)) dias.push(d);
+	for (let d = INICIO_DOWNLOAD_STONE; d <= fim; d = somarDiasISO(d, 1)) if (!jaTem.has(d)) dias.push(d);
 	return dias;
 }
 

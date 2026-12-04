@@ -43,3 +43,34 @@ export function formaDaReceita(tipo: TipoCartao) {
 export function descricaoDaReceita(bandeira: string | null, tipo: TipoCartao, stoneCode: string) {
 	return `STONE ${bandeira ?? "CARTAO"} ${tipo === "debito" ? "DB" : "CD"}0${stoneCode}`;
 }
+
+/**
+ * Feriados em que a Stone registra o depósito mas o banco (Itaú, agência do
+ * DF) só credita no dia útil seguinte. Medido: os depósitos da Stone de
+ * 30/11/2026 (Dia do Evangélico, feriado do DF) caíram no extrato em 01/12.
+ * Feriado nacional não entra aqui: nele a Stone também não paga. `MM-DD`.
+ */
+const FERIADOS_BANCO_DF = new Set(["11-30"]);
+
+/**
+ * Dia em que o depósito da Stone aparece no extrato do banco: o próprio dia
+ * do arquivo, ou o próximo dia útil quando ele cai em fim de semana ou num
+ * feriado só do DF. É a data da receita.
+ */
+export function diaNoBanco(diaStone: string): string {
+	let dia = diaStone;
+	for (let i = 0; i < 7; i++) {
+		const [y, m, d] = dia.split("-").map(Number);
+		const semana = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+		if (semana !== 0 && semana !== 6 && !FERIADOS_BANCO_DF.has(dia.slice(5))) return dia;
+		dia = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+	}
+	return dia;
+}
+
+/**
+ * Primeiro arquivo da Stone a baixar: alguns dias antes do início, porque um
+ * depósito registrado no fim de semana ou feriado anterior só cai no banco
+ * no primeiro dia útil (ex.: Stone 30/11 → banco 01/12).
+ */
+export const INICIO_DOWNLOAD_STONE = "2026-11-27";

@@ -1,14 +1,21 @@
 import { db } from "~/db.server";
 import { dataDoDiaISO, somarDiasISO } from "~/lib/despesas-calendar";
-import { MAQUINAS_STONE, descricaoDaReceita, formaDaReceita } from "~/lib/stone";
+import {
+	INICIO_CONCILIACAO,
+	MAQUINAS_STONE,
+	descricaoDaReceita,
+	diaNoBanco,
+	formaDaReceita,
+} from "~/lib/stone";
 import { depositosDoArquivo, type DepositoStone } from "~/models/stone.server";
 
 /**
  * Conciliação dos cartões: a partir de `INICIO_CONCILIACAO` os cartões entram
  * nas receitas por aqui, e não mais pela importação do extrato bancário.
  * Cada depósito da Stone (um por bandeira e tipo, igual à linha do extrato)
- * vira, quando o usuário confirma, uma receita Débito/Crédito no dia do
- * depósito. Os valores vêm dos arquivos da Stone já baixados
+ * vira, quando o usuário confirma, uma receita Débito/Crédito no dia em que o
+ * banco credita (`diaNoBanco`: depósito registrado no fim de semana ou em
+ * feriado do DF cai no dia útil seguinte). Os valores vêm dos arquivos da Stone já baixados
  * (`stone_arquivos`), nunca do formulário.
  *
  * A receita leva `origem_stone = "STONECODE|ID_DO_DEPOSITO"`, o que torna
@@ -20,6 +27,8 @@ import { depositosDoArquivo, type DepositoStone } from "~/models/stone.server";
 export type DepositoConciliacao = DepositoStone & {
 	stoneCode: string;
 	apelido: string;
+	/** Dia do arquivo da Stone; difere de `DiaCartao.dia` quando o banco creditou depois. */
+	diaStone: string;
 	lancada: boolean;
 };
 
@@ -36,9 +45,12 @@ const origemStone = (stoneCode: string, depositoId: string) => `${stoneCode}|${d
 const arredondar = (v: number) => Math.round(v * 100) / 100;
 
 /** Dias com depósito da Stone de `de` a `ate` (`YYYY-MM-DD`), mais recentes primeiro. */
-export async function getDiasCartao(de: string, ate: string): Promise<DiaCartao[]> {
+export async function getDiasCartao(deParam: string, ate: string): Promise<DiaCartao[]> {
+	const de = deParam < INICIO_CONCILIACAO ? INICIO_CONCILIACAO : deParam;
+	if (ate < de) return [];
 	const [arquivos, receitas] = await Promise.all([
-		db.stone_arquivos.findMany({ where: { data: { gte: de, lte: ate } } }),
+		// Uma semana antes: o depósito de um fim de semana/feriado cai no banco depois.
+		db.stone_arquivos.findMany({ where: { data: { gte: somarDiasISO(de, -7), lte: ate } } }),
 		db.receitas.findMany({
 			where: {
 				data: { gte: dataDoDiaISO(de), lt: dataDoDiaISO(somarDiasISO(ate, 1)) },
@@ -60,18 +72,21 @@ export async function getDiasCartao(de: string, ate: string): Promise<DiaCartao[
 
 	const porDia = new Map<string, DepositoConciliacao[]>();
 	for (const a of arquivos) {
+		const dia = diaNoBanco(a.data);
+		if (dia < de || dia > ate) continue;
 		const m = MAQUINAS_STONE.find((x) => x.stoneCode === a.stoneCode);
-		const lista = porDia.get(a.data) ?? [];
+		const lista = porDia.get(dia) ?? [];
 		for (const d of depositosDoArquivo(a.depositos)) {
 			if (d.valor <= 0) continue;
 			lista.push({
 				...d,
 				stoneCode: a.stoneCode,
 				apelido: m?.apelido ?? a.stoneCode,
+				diaStone: a.data,
 				lancada: lancadas.has(origemStone(a.stoneCode, d.id)),
 			});
 		}
-		if (lista.length) porDia.set(a.data, lista);
+		if (lista.length) porDia.set(dia, lista);
 	}
 
 	return [...porDia.entries()]

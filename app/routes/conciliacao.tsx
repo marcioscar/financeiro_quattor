@@ -146,8 +146,9 @@ export default function Conciliacao({ loaderData }: Route.ComponentProps) {
 			</div>
 
 			<p className='text-sm text-muted-foreground'>
-				Cada linha é um depósito da Stone no banco, igual à linha "RECEBIMENTO STONE" do extrato. Confirmar o
-				dia lança uma receita de Débito ou Crédito por depósito. A partir de{" "}
+				Cada linha é um depósito da Stone no banco, igual à linha "RECEBIMENTO STONE" do extrato, no dia em que
+				o banco credita (o que a Stone deposita em fim de semana ou feriado do DF cai no dia útil seguinte).
+				Confirmar o dia lança uma receita de Débito ou Crédito por depósito. A partir de{" "}
 				{rotuloDia(INICIO_CONCILIACAO)} os cartões entram só por aqui: a importação do extrato ignora as
 				linhas da Stone. Arquivos baixados até:{" "}
 				{status.temChave
@@ -184,7 +185,14 @@ export default function Conciliacao({ loaderData }: Route.ComponentProps) {
 								{d.depositos.map((x, i) => (
 									<TableRow key={`${x.stoneCode}|${x.id}`}>
 										<TableCell>{i === 0 ? rotuloDia(d.dia) : null}</TableCell>
-										<TableCell>{x.apelido}</TableCell>
+										<TableCell>
+											{x.apelido}
+											{x.diaStone !== d.dia ? (
+												<span className='block text-xs text-muted-foreground'>
+													Stone registrou em {rotuloDia(x.diaStone)}
+												</span>
+											) : null}
+										</TableCell>
 										<TableCell>
 											{x.bandeira ?? "Cartão"}{" "}
 											<span className='text-muted-foreground'>
