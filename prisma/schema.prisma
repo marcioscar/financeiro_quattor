@@ -314,3 +314,15 @@ type ItemRepasseProfessor {
   aulasRealizadas        Int?
   repassePorAulaCentavos Int?
 }
+
+/// Saldo informado de cada conta (bancos e dinheiro em caixa): ponto de
+/// partida do fluxo de caixa (`/fluxo_caixa`). Nada é lançado aqui
+/// automaticamente, só o valor que o usuário digita.
+model saldos {
+    id           String   @id @default(auto()) @map("_id") @db.ObjectId
+    conta        String
+    valor        Float
+    /// Dia civil a que o saldo se refere (UTC meia-noite).
+    data         DateTime
+    atualizadoEm DateTime
+}

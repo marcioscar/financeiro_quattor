@@ -18,6 +18,7 @@ export default [
         route("ponto", "routes/ponto.tsx"),
         route("notas-fiscais", "routes/notas-fiscais.tsx"),
         route("conciliacao", "routes/conciliacao.tsx"),
+        route("fluxo_caixa", "routes/fluxo_caixa.tsx"),
         route("*", "routes/not-found.tsx"),
     ]),
 ] satisfies RouteConfig;

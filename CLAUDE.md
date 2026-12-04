@@ -50,6 +50,10 @@ Routes in `app/routes/*.tsx` handle both loader (data fetching) and action (muta
 
 `/conciliacao` baixa da API de conciliação da Stone os arquivos diários dos dois StoneCodes da Quattor (`app/lib/stone.ts`) para `stone_arquivos` e mostra cada depósito (`payments`, um por bandeira e tipo, igual à linha "RECEBIMENTO STONE" do extrato). Confirmar o dia cria uma receita Débito/Crédito por depósito com `origem_stone = "STONECODE|ID"` (idempotente). A partir de `INICIO_CONCILIACAO` (01/12/2026) os cartões entram **só** por aqui: `importarExtratoReceitas` ignora as linhas "RECEBIMENTO STONE" desde essa data.
 
+### Fluxo de caixa
+
+`/fluxo_caixa` (mesmo esquema do brassacoAdm) mostra o fluxo **previsto**, só a partir de `INICIO_FLUXO` (01/12/2026, `app/lib/fluxo.ts`). As entradas vêm das parcelas de cartão e dos cheques ainda "previsto" na coleção `Recebivel` do recepcao. Essa coleção é só lida daqui. O valor de cada parcela é o bruto × a relação líquido/bruto medida nos depósitos da Stone (`stone_arquivos`). As saídas são as despesas não pagas e a folha não paga. Os saldos que o usuário informa ficam em `saldos`, e a eles se somam as receitas e as despesas pagas até ontem.
+
 ### Repasse de professores (código vindo do recepcao)
 
 `app/features/repasse-professores/` + `routes/repasse-professores*.tsx` são uma cópia do Gerencial › Repasse de professores do projeto **recepcao** (mesmo banco Mongo `quattor`), sem a conferência por aula dada (D3), que depende da agenda/turmas do recepcao. As coleções `Aluno`, `Turma`, `PlanoContratado`, `AjusteContrato` e `RepasseProfessorMes` pertencem ao recepcao: o `schema.prisma` daqui declara só os campos usados. **Nunca rode `prisma db push`** com este schema. Ao mudar a regra do repasse no recepcao, replique aqui.
