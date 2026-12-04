@@ -20,8 +20,12 @@ model receitas {
     /// Sem `@unique`: no MongoDB isso quebraria a criação manual de receitas
     /// (índice único trata "campo ausente" como null e não aceita duas ausências).
     origem_extrato_hash String?
+    /// `STONECODE|ID_DO_DEPOSITO` das receitas de cartão lançadas pela
+    /// conciliação da Stone (a partir de 01/12/2026). Ausente nas demais.
+    origem_stone        String?
 
     @@index([origem_extrato_hash])
+    @@index([origem_stone])
 }
 
 model despesas {
@@ -217,6 +221,22 @@ model vendas_stone {
     importado_em  DateTime  @default(now())
 
     @@index([data_venda])
+}
+
+/// Arquivos diários de conciliação já baixados da Stone, um por máquina e dia
+/// (coleção do financeiro; o recepcao tem a sua, `StoneExtratoDia`).
+/// Ver `app/models/stone.server.ts`.
+model stone_arquivos {
+    id        String   @id @default(auto()) @map("_id") @db.ObjectId
+    stoneCode String
+    /// Dia de referência do arquivo, `YYYY-MM-DD`.
+    data      String
+    baixadoEm DateTime
+    /// Depósitos da Stone no banco naquele dia:
+    /// [{ id, valor, walletTypeId, bandeira, tipo, banco, agencia, conta }].
+    depositos Json?
+
+    @@index([stoneCode, data])
 }
 
 // ---------------------------------------------------------------------------

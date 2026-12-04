@@ -60,3 +60,25 @@ export function formatarDiaVencimento(iso: string) {
 	const dia = DIAS_SEMANA[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
 	return `${dia} ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}`;
 }
+
+/** Hora atual em Brasília (0–23). */
+export function horaBrasil(): number {
+	return Number(
+		new Date().toLocaleString("en-US", {
+			timeZone: "America/Sao_Paulo",
+			hour: "2-digit",
+			hourCycle: "h23",
+		}),
+	);
+}
+
+/** `YYYY-MM-DD` + `dias` → `YYYY-MM-DD` (data civil, sem fuso). */
+export function somarDiasISO(iso: string, dias: number): string {
+	const [y, m, d] = iso.split("-").map(Number);
+	return new Date(Date.UTC(y, m - 1, d + dias)).toISOString().slice(0, 10);
+}
+
+/** `YYYY-MM-DD` → meia-noite UTC (mesma convenção das datas gravadas). */
+export function dataDoDiaISO(iso: string): Date {
+	return new Date(`${iso}T00:00:00.000Z`);
+}

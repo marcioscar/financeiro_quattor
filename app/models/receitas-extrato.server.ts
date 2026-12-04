@@ -7,6 +7,7 @@
  */
 import { createHash } from "node:crypto";
 import { db } from "~/db.server";
+import { INICIO_CONCILIACAO } from "~/lib/stone";
 
 type LinhaExtrato = {
 	forma: string;
@@ -86,7 +87,15 @@ function parseExtratoTxt(buffer: Buffer): LinhaExtrato[] {
 export async function importarExtratoReceitas(
 	buffer: Buffer,
 ): Promise<{ inseridas: number; ignoradas: number }> {
-	const registros = parseExtratoTxt(buffer);
+	// A partir de INICIO_CONCILIACAO os cartões entram pela conciliação da
+	// Stone (tela Conciliação); importá-los também aqui duplicaria a receita.
+	const registros = parseExtratoTxt(buffer).filter(
+		(r) =>
+			!(
+				r.descricao.toUpperCase().startsWith("RECEBIMENTO STONE") &&
+				r.data.toISOString().slice(0, 10) >= INICIO_CONCILIACAO
+			),
+	);
 	if (registros.length === 0) {
 		throw new Error(
 			"Nenhum lançamento válido encontrado no arquivo. Confira se é o extrato bancário no formato data;descrição;valor.",

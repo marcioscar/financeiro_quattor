@@ -46,6 +46,10 @@ Routes in `app/routes/*.tsx` handle both loader (data fetching) and action (muta
 | `ponto.tsx` | Timeclock/attendance records |
 | `treinos.pdf.tsx`, `ponto.pdf.tsx`, `ponto.espelho-pdf.tsx`, `ponto.espelho-todos-pdf.tsx` | PDF exports using `@react-pdf/renderer` |
 
+### Conciliação dos cartões (Stone)
+
+`/conciliacao` baixa da API de conciliação da Stone os arquivos diários dos dois StoneCodes da Quattor (`app/lib/stone.ts`) para `stone_arquivos` e mostra cada depósito (`payments`, um por bandeira e tipo, igual à linha "RECEBIMENTO STONE" do extrato). Confirmar o dia cria uma receita Débito/Crédito por depósito com `origem_stone = "STONECODE|ID"` (idempotente). A partir de `INICIO_CONCILIACAO` (01/12/2026) os cartões entram **só** por aqui: `importarExtratoReceitas` ignora as linhas "RECEBIMENTO STONE" desde essa data.
+
 ### Repasse de professores (código vindo do recepcao)
 
 `app/features/repasse-professores/` + `routes/repasse-professores*.tsx` são uma cópia do Gerencial › Repasse de professores do projeto **recepcao** (mesmo banco Mongo `quattor`), sem a conferência por aula dada (D3), que depende da agenda/turmas do recepcao. As coleções `Aluno`, `Turma`, `PlanoContratado`, `AjusteContrato` e `RepasseProfessorMes` pertencem ao recepcao: o `schema.prisma` daqui declara só os campos usados. **Nunca rode `prisma db push`** com este schema. Ao mudar a regra do repasse no recepcao, replique aqui.
@@ -76,6 +80,7 @@ EVO_SECRET                    # EVO/W12 API: secret key
 TELEGRAM_BOT_TOKEN            # alerta de vencimentos (bot do @BotFather)
 TELEGRAM_CHAT_ID              # um ou mais chat ids, separados por vírgula
 ALERTA_TOKEN                  # protege GET /api/alerta-vencimentos?token=...
+STONE_KEY                     # API de conciliação da Stone (mesma STONE_CONCILIACAO_CHAVE_1 do recepcao)
 ```
 
 ### Deployment

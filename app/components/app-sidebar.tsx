@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router";
-import { Home, GraduationCap } from "lucide-react";
+import { Home, GraduationCap, CreditCard } from "lucide-react";
 import {
 	Sidebar,
 	SidebarContent,
@@ -165,6 +165,17 @@ export function AppSidebar() {
 									<Link to='/notas-fiscais'>
 										<ReceiptText className='size-4 text-green-600' />
 										<span>Notas Fiscais</span>
+									</Link>
+								</SidebarMenuButton>
+							</SidebarMenuItem>
+							<SidebarMenuItem>
+								<SidebarMenuButton
+									tooltip='Conciliação'
+									asChild
+									isActive={location.pathname === "/conciliacao"}>
+									<Link to='/conciliacao'>
+										<CreditCard className='size-4 text-sky-600' />
+										<span>Conciliação</span>
 									</Link>
 								</SidebarMenuButton>
 							</SidebarMenuItem>
