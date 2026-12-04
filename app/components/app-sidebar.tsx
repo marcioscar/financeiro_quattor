@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router";
-import { Home } from "lucide-react";
+import { Home, GraduationCap } from "lucide-react";
 import {
 	Sidebar,
 	SidebarContent,
@@ -20,7 +20,6 @@ import {
 	HandCoins,
 	CircleX,
 	Dumbbell,
-	Users,
 	ReceiptText,
 } from "lucide-react";
 
@@ -131,10 +130,10 @@ export function AppSidebar() {
 							<SidebarMenuItem>
 								<SidebarMenuButton
 									asChild
-									isActive={location.pathname === "/planos"}>
-									<Link to='/planos'>
-										<Users className='size-4 text-purple-600' />
-										<span>Planos</span>
+									isActive={location.pathname === "/repasse-professores"}>
+									<Link to='/repasse-professores'>
+										<GraduationCap className='size-4 text-emerald-600' />
+										<span>Repasse professores</span>
 									</Link>
 								</SidebarMenuButton>
 							</SidebarMenuItem>

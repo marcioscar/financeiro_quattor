@@ -218,3 +218,79 @@ model vendas_stone {
 
     @@index([data_venda])
 }
+
+// ---------------------------------------------------------------------------
+// Coleções do sistema da recepção (mesmo banco `quattor`), usadas pelo repasse
+// de professores. O dono delas é o recepcao (packages/database/prisma/
+// schema.prisma): aqui só os campos que o repasse lê. NÃO rodar `prisma db
+// push` por este schema. RepasseProfessorMes/ItemRepasseProfessor são gravados
+// daqui também e precisam ficar IGUAIS aos do recepcao.
+// ---------------------------------------------------------------------------
+
+model Aluno {
+  id        String  @id @default(auto()) @map("_id") @db.ObjectId
+  nome      String
+  sobrenome String?
+}
+
+model Turma {
+  id        String  @id @default(auto()) @map("_id") @db.ObjectId
+  professor String?
+}
+
+model PlanoContratado {
+  id                 String    @id @default(auto()) @map("_id") @db.ObjectId
+  alunoId            String    @db.ObjectId
+  nomePlano          String
+  valorCentavos      Int
+  valorVendaCentavos Int?
+  dataContratacao    DateTime  @default(now())
+  dataInicio         DateTime?
+  vencimento         DateTime?
+  status             String    @default("active")
+  turmaIds           String[]  @default([]) @db.ObjectId
+  dataCancelamento   DateTime?
+}
+
+model AjusteContrato {
+  id                String    @id @default(auto()) @map("_id") @db.ObjectId
+  planoContratadoId String    @db.ObjectId
+  tipo              String
+  inicio            DateTime?
+  fim               DateTime?
+  cancelado         Boolean   @default(false)
+}
+
+model RepasseProfessorMes {
+  id                          String                 @id @default(auto()) @map("_id") @db.ObjectId
+  mes                         Int
+  ano                         Int
+  planoFiltro                 String
+  professorFiltro             String                 @default("todos")
+  totalAlunos                 Int
+  totalRepasseCentavos        Int
+  gravadoEm                   DateTime               @default(now())
+  itens                       ItemRepasseProfessor[]
+  totalRepassePorAulaCentavos Int?
+  conferenciaAulas            Json?
+
+  @@unique([mes, ano, planoFiltro, professorFiltro], name: "repasse_mes_plano_professor")
+  @@index([mes, ano])
+}
+
+type ItemRepasseProfessor {
+  alunoId                String?   @db.ObjectId
+  nomeAluno              String
+  nomePlano              String
+  valorCentavos          Int
+  mensalidadeCentavos    Int?
+  repasseCentavos        Int?
+  dataInicio             DateTime?
+  dataFim                DateTime?
+  nomeProfessor          String?
+  diasTrancados          Int?
+  diasNoMes              Int?
+  aulasPrevistas         Int?
+  aulasRealizadas        Int?
+  repassePorAulaCentavos Int?
+}

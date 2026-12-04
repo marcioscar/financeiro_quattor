@@ -46,6 +46,10 @@ Routes in `app/routes/*.tsx` handle both loader (data fetching) and action (muta
 | `ponto.tsx` | Timeclock/attendance records |
 | `treinos.pdf.tsx`, `ponto.pdf.tsx`, `ponto.espelho-pdf.tsx`, `ponto.espelho-todos-pdf.tsx` | PDF exports using `@react-pdf/renderer` |
 
+### Repasse de professores (código vindo do recepcao)
+
+`app/features/repasse-professores/` + `routes/repasse-professores*.tsx` são uma cópia do Gerencial › Repasse de professores do projeto **recepcao** (mesmo banco Mongo `quattor`), sem a conferência por aula dada (D3), que depende da agenda/turmas do recepcao. As coleções `Aluno`, `Turma`, `PlanoContratado`, `AjusteContrato` e `RepasseProfessorMes` pertencem ao recepcao: o `schema.prisma` daqui declara só os campos usados. **Nunca rode `prisma db push`** com este schema. Ao mudar a regra do repasse no recepcao, replique aqui.
+
 ### Component organization
 
 - `app/components/ui/` — shadcn/ui components (Button, Card, Dialog, etc.)
