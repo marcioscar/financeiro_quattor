@@ -310,7 +310,7 @@ async function conferirVendas(de: string, ate: string): Promise<ConferenciaVenda
 		}>,
 		db.stone_parcelas.findMany({
 			where: { cancelada: false, capturaEm: { gte: inicio, lt: fim } },
-			select: { stoneCode: true, chave: true, capturaEm: true, bruto: true, parcelas: true, tipo: true },
+			select: { stoneCode: true, chave: true, capturaEm: true, bruto: true, devolvido: true, parcelas: true, tipo: true },
 		}),
 	]);
 
@@ -348,7 +348,7 @@ async function conferirVendas(de: string, ate: string): Promise<ConferenciaVenda
 			};
 			porChave.set(p.chave, v);
 		}
-		v.valor += p.bruto; // soma das parcelas = valor da venda
+		v.valor += p.bruto - (p.devolvido ?? 0); // soma das parcelas = valor da venda, menos o cancelado
 	}
 	for (const v of porChave.values()) v.valor = arredondar(v.valor);
 

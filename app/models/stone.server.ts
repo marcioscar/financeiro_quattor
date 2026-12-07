@@ -250,16 +250,25 @@ type NovaParcela = {
 async function gravarParcelas(stoneCode: string, arquivo: ArquivoConciliacao) {
 	const novas = new Map<string, NovaParcela>();
 	const pagamentos = new Map<string, { pagaEm: string; pagamentoId: string | null; base: NovaParcela }>();
-	const canceladas = new Set<string>();
+	/** Chargeback: a venda inteira deixa de ser esperada. */
+	const chargebacks = new Set<string>();
+	/** Cancelamento: bruto devolvido por parcela. Total ou parcial decide-se depois. */
+	const devolucoes = new Map<string, Map<number, number>>();
 
 	for (const t of arquivo.financialTransactions ?? []) {
 		const chave = t.acquirerTransactionKey;
 		if (!chave) continue;
-		// Cancelamento ou chargeback: a venda inteira deixa de ser esperada.
-		if (numero(t.events?.cancellations) > 0 || numero(t.events?.chargebacks) > 0) canceladas.add(chave);
+		if (numero(t.events?.chargebacks) > 0) chargebacks.add(chave);
+		for (const c of t.cancellations ?? []) {
+			const parcela = numero(c.installmentNumber) || 1;
+			const porParcela = devolucoes.get(chave) ?? new Map<number, number>();
+			porParcela.set(parcela, (porParcela.get(parcela) ?? 0) + numero(c.returnedAmount));
+			devolucoes.set(chave, porParcela);
+		}
 		if (numero(t.events?.captures) <= 0) continue;
 		for (const p of t.installments ?? []) {
-			const previstaEm = diaStone(p.previsionPaymentDate);
+			// Venda cancelada no mesmo dia vem só com a data original.
+			const previstaEm = diaStone(p.previsionPaymentDate ?? p.originalPaymentDate);
 			if (!previstaEm) continue;
 			const parcela = numero(p.installmentNumber) || 1;
 			novas.set(`${chave}#${parcela}`, {
@@ -312,7 +321,8 @@ async function gravarParcelas(stoneCode: string, arquivo: ArquivoConciliacao) {
 		...new Set([
 			...[...novas.values()].map((n) => n.chave),
 			...[...pagamentos.values()].map((p) => p.base.chave),
-			...canceladas,
+			...chargebacks,
+			...devolucoes.keys(),
 		]),
 	];
 	const existentes = chaves.length
@@ -335,13 +345,32 @@ async function gravarParcelas(stoneCode: string, arquivo: ArquivoConciliacao) {
 		if (pendente) Object.assign(pendente, { pagaEm: pg.pagaEm, pagamentoId: pg.pagamentoId });
 		else criar.push({ ...pg.base, pagaEm: pg.pagaEm, pagamentoId: pg.pagamentoId });
 	}
-	for (const c of criar) if (canceladas.has(c.chave)) c.cancelada = true;
 	if (criar.length) await db.stone_parcelas.createMany({ data: criar });
-	if (canceladas.size) {
+	if (chargebacks.size) {
 		await db.stone_parcelas.updateMany({
-			where: { stoneCode, chave: { in: [...canceladas] } },
+			where: { stoneCode, chave: { in: [...chargebacks] } },
 			data: { cancelada: true },
 		});
+	}
+	// Cancelamento: grava o devolvido em cada parcela; só é "cancelada" a venda
+	// devolvida por inteiro. No parcial (ex.: R$ 240 de uma venda de R$ 1.680) a
+	// venda continua, com valor menor.
+	for (const [chave, porParcela] of devolucoes) {
+		const parcelas = await db.stone_parcelas.findMany({
+			where: { stoneCode, chave },
+			select: { id: true, parcela: true, bruto: true },
+		});
+		if (!parcelas.length) continue;
+		const bruto = parcelas.reduce((s, p) => s + p.bruto, 0);
+		const devolvido = [...porParcela.values()].reduce((s, v) => s + v, 0);
+		if (devolvido >= bruto - 0.01) {
+			await db.stone_parcelas.updateMany({ where: { stoneCode, chave }, data: { cancelada: true } });
+			continue;
+		}
+		for (const p of parcelas) {
+			const v = porParcela.get(p.parcela);
+			if (v) await db.stone_parcelas.update({ where: { id: p.id }, data: { devolvido: v } });
+		}
 	}
 }
 

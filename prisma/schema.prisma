@@ -353,7 +353,12 @@ model stone_parcelas {
     /// Dia em que a Stone pagou, `YYYY-MM-DD`; nulo enquanto não pagou.
     pagaEm      String?
     pagamentoId String?
+    /// Venda cancelada por inteiro (ou chargeback): deixa de ser esperada.
     cancelada   Boolean   @default(false)
+    /// Bruto devolvido ao cliente num cancelamento PARCIAL desta parcela. A
+    /// parcela continua sendo paga inteira; a Stone desconta o devolvido no
+    /// depósito do dia da cobrança (aparece nos `ajustes` do arquivo).
+    devolvido   Float?
 
     @@index([stoneCode, chave])
     @@index([previstaEm])
