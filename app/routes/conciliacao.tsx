@@ -5,6 +5,7 @@ import type { Route } from "./+types/conciliacao";
 import { hojeDataCivilUTC, somarDiasISO } from "~/lib/despesas-calendar";
 import { INICIO_CONCILIACAO } from "~/lib/stone";
 import {
+	type VendaCartao,
 	confirmarDia,
 	getConferenciaCartao,
 	getDiasCartao,
@@ -159,8 +160,7 @@ export default function Conciliacao({ loaderData }: Route.ComponentProps) {
 				Cada linha é um depósito da Stone no banco, igual à linha "RECEBIMENTO STONE" do extrato, no dia em que
 				o banco credita (o que a Stone deposita em fim de semana ou feriado do DF cai no dia útil seguinte).
 				Confirmar o dia lança uma receita de Débito ou Crédito por depósito. A partir de{" "}
-				{rotuloDia(INICIO_CONCILIACAO)} os cartões entram só por aqui: a importação do extrato ignora as
-				linhas da Stone. Arquivos baixados até:{" "}
+				{rotuloDia(INICIO_CONCILIACAO)} os cartões entram só por aqui. Arquivos baixados até:{" "}
 				{status.temChave
 					? status.maquinas
 							.map((m) => `${m.apelido} ${m.ultimoDia ? rotuloDia(m.ultimoDia) : "nenhum"}`)
@@ -365,7 +365,7 @@ function Alerta({
 function Conferencia({ conferencia }: { conferencia: ConferenciaCartao }) {
 	const { naoPagas, vendas } = conferencia;
 	const totalNaoPago = naoPagas.reduce((s, p) => s + p.liquido, 0);
-	const divergentes = vendas.filter((v) => Math.abs(v.diferenca) >= 0.01);
+	const problemas = vendas.soRecepcao.length + vendas.soStone.length + vendas.valorDiferente.length;
 	return (
 		<div className='grid items-start gap-4 lg:grid-cols-2'>
 			<Alerta
@@ -410,54 +410,112 @@ function Conferencia({ conferencia }: { conferencia: ConferenciaCartao }) {
 			</Alerta>
 
 			<Alerta
-				ok={divergentes.length === 0}
+				ok={problemas === 0}
 				titulo='Vendas no cartão: recepção x maquininha'
 				resumo={
-					!vendas.length
-						? "Ainda não há dias baixados da Stone no período."
-						: divergentes.length === 0
-							? "Em todos os dias, o cartão lançado na recepção bate com o que as maquininhas passaram."
-							: `${divergentes.length} ${divergentes.length === 1 ? "dia com diferença" : "dias com diferença"} entre a recepção e a maquininha.`
+					problemas === 0
+						? `Cada venda de cartão da recepção tem a sua na maquininha (${vendas.batem + vendas.outroDia.length + vendas.codigoDiferente.length} vendas, casadas pelo código da Stone).`
+						: `${problemas} ${problemas === 1 ? "venda sem par" : "vendas sem par"} entre a recepção e a maquininha.`
 				}>
-				{divergentes.length ? (
-					<>
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>Dia</TableHead>
-									<TableHead className='text-right'>Recepção</TableHead>
-									<TableHead className='text-right'>Maquininha</TableHead>
-									<TableHead className='text-right'>Diferença</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody className='font-mono tabular-nums'>
-								{divergentes.map((v) => (
-									<TableRow key={v.dia}>
-										<TableCell className='font-sans'>{rotuloDia(v.dia)}</TableCell>
-										<TableCell className='text-right'>
-											{brl(v.recepcao)}
-											<span className='block font-sans text-xs text-muted-foreground'>
-												{v.recepcaoVendas} {v.recepcaoVendas === 1 ? "venda" : "vendas"}
-											</span>
-										</TableCell>
-										<TableCell className='text-right'>
-											{brl(v.stone)}
-											<span className='block font-sans text-xs text-muted-foreground'>
-												{v.stoneVendas} {v.stoneVendas === 1 ? "venda" : "vendas"}
-											</span>
-										</TableCell>
-										<TableCell className='text-right font-medium text-amber-700'>{brl(v.diferenca)}</TableCell>
-									</TableRow>
-								))}
-							</TableBody>
-						</Table>
-						<p className='px-2 pt-2 text-xs text-muted-foreground'>
-							Positiva: a recepção lançou cartão que não passou nas maquininhas. Negativa: passou na maquininha
-							sem venda de cartão na recepção (lançada em outra forma, ou em outro dia). Valores brutos.
-						</p>
-					</>
+				{problemas + vendas.outroDia.length + vendas.codigoDiferente.length ? (
+					<div className='flex flex-col gap-3 p-2 text-sm'>
+						<ListaVendas
+							titulo='Na recepção e não na maquininha'
+							explicacao='Lançada como cartão, mas nenhuma das maquininhas tem essa venda. Pode ter sido recusada, paga de outro jeito ou passada em outra máquina.'
+							vendas={vendas.soRecepcao}
+						/>
+						<ListaVendas
+							titulo='Na maquininha e não na recepção'
+							explicacao='Passou na maquininha e não há venda de cartão com esse código na recepção (lançada em outra forma, ou não lançada).'
+							vendas={vendas.soStone}
+						/>
+						<ListaPares
+							titulo='Valor diferente'
+							explicacao='Mesmo código da Stone, valores diferentes.'
+							pares={vendas.valorDiferente}
+							alerta
+						/>
+						<ListaPares
+							titulo='Código da Stone diferente'
+							explicacao='Mesmo valor e dia, mas o código lançado na recepção não é o da maquininha. Bate; vale corrigir o código na recepção.'
+							pares={vendas.codigoDiferente}
+						/>
+						<ListaPares
+							titulo='Lançada em outro dia'
+							explicacao='Mesma venda, passada num dia e lançada na recepção em outro. Bate.'
+							pares={vendas.outroDia}
+						/>
+					</div>
 				) : null}
 			</Alerta>
 		</div>
+	);
+}
+
+function descricaoVenda(v: VendaCartao) {
+	const tipo = v.tipo === "debito" ? "débito" : `crédito${v.parcelas && v.parcelas > 1 ? ` ${v.parcelas}x` : ""}`;
+	return `${rotuloDia(v.dia)} ${v.hora} · ${tipo}`;
+}
+
+function ListaVendas({ titulo, explicacao, vendas }: { titulo: string; explicacao: string; vendas: VendaCartao[] }) {
+	if (!vendas.length) return null;
+	return (
+		<section>
+			<p className='font-medium text-amber-700'>{titulo}</p>
+			<p className='mb-1 text-xs text-muted-foreground'>{explicacao}</p>
+			<ul className='divide-y rounded-md border'>
+				{vendas.map((v, i) => (
+					<li key={`${v.codigo}-${i}`} className='flex items-center justify-between gap-3 px-2 py-1.5'>
+						<span className='min-w-0'>
+							{descricaoVenda(v)}
+							<span className='block truncate text-xs text-muted-foreground'>
+								{v.alunos.length ? v.alunos.join(", ") : (v.apelido ?? "")}
+								{v.codigo ? ` · código ${v.codigo}` : " · sem código da Stone"}
+							</span>
+						</span>
+						<span className='font-mono tabular-nums'>{brl(v.valor)}</span>
+					</li>
+				))}
+			</ul>
+		</section>
+	);
+}
+
+function ListaPares({
+	titulo,
+	explicacao,
+	pares,
+	alerta,
+}: {
+	titulo: string;
+	explicacao: string;
+	pares: { recepcao: VendaCartao; stone: VendaCartao }[];
+	alerta?: boolean;
+}) {
+	if (!pares.length) return null;
+	return (
+		<section>
+			<p className={`font-medium ${alerta ? "text-amber-700" : "text-muted-foreground"}`}>{titulo}</p>
+			<p className='mb-1 text-xs text-muted-foreground'>{explicacao}</p>
+			<ul className='divide-y rounded-md border'>
+				{pares.map(({ recepcao: r, stone: s }, i) => (
+					<li key={i} className='flex items-center justify-between gap-3 px-2 py-1.5'>
+						<span className='min-w-0'>
+							<span className='block truncate'>{r.alunos.join(", ") || "Recepção"}</span>
+							<span className='block text-xs text-muted-foreground'>
+								maquininha {descricaoVenda(s)} · recepção {rotuloDia(r.dia)} {r.hora}
+								{r.codigo !== s.codigo ? ` · código ${r.codigo ?? "—"} na recepção, ${s.codigo} na Stone` : ""}
+							</span>
+						</span>
+						<span className='text-right font-mono tabular-nums'>
+							{brl(s.valor)}
+							{Math.abs(r.valor - s.valor) >= 0.01 ? (
+								<span className='block text-xs text-amber-700'>recepção {brl(r.valor)}</span>
+							) : null}
+						</span>
+					</li>
+				))}
+			</ul>
+		</section>
 	);
 }

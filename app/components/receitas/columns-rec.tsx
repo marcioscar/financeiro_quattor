@@ -2,6 +2,7 @@
 
 import { ArrowUpDown, Pencil } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
+import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 
 export type Receita = {
@@ -11,7 +12,23 @@ export type Receita = {
 	valor?: number | null;
 	data?: Date | null;
 	status?: string | null;
+	origem_stone?: string | null;
+	origem_extrato_hash?: string | null;
 };
+
+/** De onde veio a receita, quando não foi digitada (igual ao brassacoAdm). */
+const CORES_ORIGEM = {
+	stone: "border-emerald-200 bg-emerald-100 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
+	extrato: "border-sky-200 bg-sky-100 text-sky-800 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-300",
+} as const;
+
+function origemDaReceita(r: Receita): { rotulo: string; titulo: string; cor: string } | null {
+	if (r.origem_stone)
+		return { rotulo: "Stone", titulo: "Confirmada na Conciliação (depósitos da Stone)", cor: CORES_ORIGEM.stone };
+	if (r.origem_extrato_hash)
+		return { rotulo: "Extrato", titulo: "Importada do extrato do Itaú", cor: CORES_ORIGEM.extrato };
+	return null;
+}
 
 export type ReceitaTableOptions = {
 	onEdit?: (receita: Receita) => void;
@@ -76,6 +93,19 @@ export function getColumnsRec(options?: ReceitaTableOptions): ColumnDef<Receita>
 					<ArrowUpDown className="ml-2 size-4" />
 				</Button>
 			),
+			cell: ({ row }) => {
+				const origem = origemDaReceita(row.original);
+				return (
+					<span className="inline-flex items-center gap-2">
+						{row.original.descricao}
+						{origem ? (
+							<Badge variant="outline" className={origem.cor} title={origem.titulo}>
+								{origem.rotulo}
+							</Badge>
+						) : null}
+					</span>
+				);
+			},
 		},
 		{
 			accessorKey: "status",

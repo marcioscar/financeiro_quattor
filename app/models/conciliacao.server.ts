@@ -201,32 +201,210 @@ export type ParcelaNaoPaga = {
 	liquido: number;
 };
 
-export type DiaVendaCartao = {
+/** Uma venda de cartão: na recepção (soma das vendas com o mesmo código da Stone) ou na maquininha. */
+export type VendaCartao = {
+	/** Código da transação na Stone (`stoneId` no recepcao, `acquirerTransactionKey` na Stone). */
+	codigo: string | null;
+	/** Dia da venda em Brasília, `YYYY-MM-DD`. */
 	dia: string;
-	recepcao: number;
-	recepcaoVendas: number;
-	stone: number;
-	stoneVendas: number;
-	/** Recepção − Stone. */
-	diferenca: number;
+	/** `HH:MM` em Brasília. */
+	hora: string;
+	valor: number;
+	parcelas: number | null;
+	tipo: "credito" | "debito" | null;
+	/** Aluno(s), só nas vendas da recepção. */
+	alunos: string[];
+	/** Só nas vendas da Stone: qual maquininha. */
+	apelido: string | null;
+};
+
+export type ConferenciaVendas = {
+	/** Vendas que batem (mesmo código e mesmo valor). */
+	batem: number;
+	/** Mesmo código, mas lançada na recepção em outro dia: bate, só informa. */
+	outroDia: { recepcao: VendaCartao; stone: VendaCartao }[];
+	/** Mesmo valor e dia (±1), mas código diferente na recepção: bate, vale corrigir o código. */
+	codigoDiferente: { recepcao: VendaCartao; stone: VendaCartao }[];
+	/** Mesmo código e valor diferente. */
+	valorDiferente: { recepcao: VendaCartao; stone: VendaCartao }[];
+	/** Lançada como cartão na recepção e sem venda na maquininha. */
+	soRecepcao: VendaCartao[];
+	/** Passou na maquininha e não tem venda de cartão na recepção. */
+	soStone: VendaCartao[];
 };
 
 export type ConferenciaCartao = {
 	naoPagas: ParcelaNaoPaga[];
-	/** Por dia de venda, de `de` até o último arquivo baixado. */
-	vendas: DiaVendaCartao[];
+	vendas: ConferenciaVendas;
 };
 
 const diaBrasilia = (d: Date) => new Date(d.getTime() - 3 * 3600_000).toISOString().slice(0, 10);
+const horaBrasilia = (d: Date) => new Date(d.getTime() - 3 * 3600_000).toISOString().slice(11, 16);
+
+type RecebivelVenda = {
+	_id: string | null;
+	dataVenda: { $date: string } | string;
+	bruto: number;
+	parcelas: number | null;
+	forma: string;
+	alunos: { nome?: string; sobrenome?: string | null }[][];
+};
+
+/** Diferença em dias entre duas datas `YYYY-MM-DD`. */
+function distanciaDias(a: string, b: string) {
+	return Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;
+}
+
+/**
+ * Casa as vendas de cartão da recepção (`Recebivel`) com as capturas das
+ * maquininhas (`stone_parcelas`) pelo código da transação na Stone, que a
+ * recepção grava em `stoneId`. Venda passada num dia e lançada no outro casa do
+ * mesmo jeito. O que sobra é casado por valor e dia (±1), para pegar código
+ * digitado errado; o resto é o que está só de um lado.
+ * Só entram vendas de `de` até `ate` (último arquivo baixado), com uma semana a
+ * mais para trás na busca, para achar o par de uma venda lançada depois.
+ */
+async function conferirVendas(de: string, ate: string): Promise<ConferenciaVendas> {
+	const inicio = new Date(`${somarDiasISO(de, -7)}T03:00:00.000Z`);
+	const fim = new Date(`${somarDiasISO(ate, 1)}T03:00:00.000Z`);
+	const [doRecepcao, daStone] = await Promise.all([
+		db.$runCommandRaw({
+			aggregate: "Recebivel",
+			pipeline: [
+				{
+					$match: {
+						formaPagamento: { $in: ["cartao_credito", "cartao_debito"] },
+						status: { $ne: "cancelado" },
+						dataVenda: { $gte: { $date: inicio.toISOString() }, $lt: { $date: fim.toISOString() } },
+					},
+				},
+				{
+					// Uma venda da recepção = suas parcelas; mais de uma venda pode
+					// ter o mesmo código (dois alunos no mesmo cartão).
+					$group: {
+						_id: { venda: { $ifNull: ["$vendaId", "$_id"] }, codigo: "$stoneId" },
+						dataVenda: { $min: "$dataVenda" },
+						bruto: { $sum: "$valorBrutoCentavos" },
+						parcelas: { $max: "$totalParcelas" },
+						forma: { $first: "$formaPagamento" },
+						alunoId: { $first: "$alunoId" },
+					},
+				},
+				{ $lookup: { from: "Aluno", localField: "alunoId", foreignField: "_id", as: "aluno" } },
+				{
+					$group: {
+						_id: { $ifNull: ["$_id.codigo", { $toString: "$_id.venda" }] },
+						temCodigo: { $max: { $cond: [{ $ifNull: ["$_id.codigo", false] }, true, false] } },
+						dataVenda: { $min: "$dataVenda" },
+						bruto: { $sum: "$bruto" },
+						parcelas: { $max: "$parcelas" },
+						forma: { $first: "$forma" },
+						alunos: { $push: { $map: { input: "$aluno", in: { nome: "$$this.nome", sobrenome: "$$this.sobrenome" } } } },
+					},
+				},
+			],
+			cursor: { batchSize: 10_000 },
+			// biome-ignore lint: o tipo do Prisma não aceita o pipeline genérico.
+		} as any) as unknown as Promise<{
+			cursor: { firstBatch: (Omit<RecebivelVenda, "_id"> & { _id: string; temCodigo: boolean })[] };
+		}>,
+		db.stone_parcelas.findMany({
+			where: { cancelada: false, capturaEm: { gte: inicio, lt: fim } },
+			select: { stoneCode: true, chave: true, capturaEm: true, bruto: true, parcelas: true, tipo: true },
+		}),
+	]);
+
+	const recepcao: VendaCartao[] = doRecepcao.cursor.firstBatch.map((r) => {
+		const quando = new Date(typeof r.dataVenda === "string" ? r.dataVenda : r.dataVenda.$date);
+		return {
+			codigo: r.temCodigo ? r._id : null,
+			dia: diaBrasilia(quando),
+			hora: horaBrasilia(quando),
+			valor: arredondar(r.bruto / 100),
+			parcelas: r.parcelas,
+			tipo: r.forma === "cartao_debito" ? "debito" : "credito",
+			alunos: r.alunos
+				.flat()
+				.map((a) => [a.nome, a.sobrenome].filter(Boolean).join(" "))
+				.filter(Boolean),
+			apelido: null,
+		};
+	});
+
+	const porChave = new Map<string, VendaCartao>();
+	for (const p of daStone) {
+		if (!p.capturaEm) continue;
+		let v = porChave.get(p.chave);
+		if (!v) {
+			v = {
+				codigo: p.chave,
+				dia: diaBrasilia(p.capturaEm),
+				hora: horaBrasilia(p.capturaEm),
+				valor: 0,
+				parcelas: p.parcelas,
+				tipo: p.tipo === "debito" ? "debito" : "credito",
+				alunos: [],
+				apelido: MAQUINAS_STONE.find((m) => m.stoneCode === p.stoneCode)?.apelido ?? p.stoneCode,
+			};
+			porChave.set(p.chave, v);
+		}
+		v.valor += p.bruto; // soma das parcelas = valor da venda
+	}
+	for (const v of porChave.values()) v.valor = arredondar(v.valor);
+
+	const noPeriodo = (v: VendaCartao) => v.dia >= de && v.dia <= ate;
+	const r: ConferenciaVendas = {
+		batem: 0,
+		outroDia: [],
+		codigoDiferente: [],
+		valorDiferente: [],
+		soRecepcao: [],
+		soStone: [],
+	};
+
+	const restoRecepcao: VendaCartao[] = [];
+	const usadas = new Set<string>();
+	for (const v of recepcao) {
+		const s = v.codigo ? porChave.get(v.codigo) : undefined;
+		if (!s) {
+			restoRecepcao.push(v);
+			continue;
+		}
+		usadas.add(s.codigo as string);
+		if (!noPeriodo(v) && !noPeriodo(s)) continue;
+		if (Math.abs(v.valor - s.valor) >= 0.01) r.valorDiferente.push({ recepcao: v, stone: s });
+		else if (v.dia !== s.dia) r.outroDia.push({ recepcao: v, stone: s });
+		else r.batem++;
+	}
+	const restoStone = [...porChave.values()].filter((s) => !usadas.has(s.codigo as string));
+
+	// Código errado ou ausente na recepção: casa por valor, tipo e dia (±1).
+	for (const v of restoRecepcao) {
+		const i = restoStone.findIndex(
+			(s) => Math.abs(s.valor - v.valor) < 0.01 && s.tipo === v.tipo && distanciaDias(s.dia, v.dia) <= 1,
+		);
+		if (i >= 0) {
+			const [s] = restoStone.splice(i, 1);
+			if (noPeriodo(v) || noPeriodo(s)) r.codigoDiferente.push({ recepcao: v, stone: s });
+		} else if (noPeriodo(v)) {
+			r.soRecepcao.push(v);
+		}
+	}
+	r.soStone = restoStone.filter(noPeriodo);
+
+	const ordem = (a: VendaCartao, b: VendaCartao) => `${b.dia}${b.hora}`.localeCompare(`${a.dia}${a.hora}`);
+	r.soRecepcao.sort(ordem);
+	r.soStone.sort(ordem);
+	for (const l of [r.outroDia, r.codigoDiferente, r.valorDiferente]) l.sort((a, b) => ordem(a.stone, b.stone));
+	return r;
+}
 
 /**
  * Duas conferências, só com dados já baixados (igual ao brassacoAdm):
  * - parcelas que a Stone previu pagar num dia cujo arquivo já chegou e que não
  *   foram pagas (depósito que não caiu);
- * - por dia, as vendas de cartão lançadas no recepcao (`Recebivel`, soma das
- *   parcelas = valor da venda) contra as vendas que as maquininhas
- *   capturaram: venda passada sem lançar, lançada na forma errada, cancelada
- *   só de um lado…
+ * - as vendas de cartão da recepção casadas uma a uma com as das maquininhas,
+ *   pelo código da Stone (ver `conferirVendas`).
  */
 export async function getConferenciaCartao(
 	deParam: string,
@@ -257,71 +435,12 @@ export async function getConferenciaCartao(
 		}
 	}
 
+	// Só até o último dia que as duas maquininhas já têm arquivo.
 	const ultimos = [...ultimoDiaPorMaquina.values()].filter((x): x is string => Boolean(x)).sort();
-	const ate = ultimos[ultimos.length - 1];
-	const vendas: DiaVendaCartao[] = [];
-	if (ate && ate >= de) {
-		const inicio = new Date(`${de}T03:00:00.000Z`);
-		const fim = new Date(`${somarDiasISO(ate, 1)}T03:00:00.000Z`);
-		const [doRecepcao, daStone] = await Promise.all([
-			db.$runCommandRaw({
-				aggregate: "Recebivel",
-				pipeline: [
-					{
-						$match: {
-							formaPagamento: { $in: ["cartao_credito", "cartao_debito"] },
-							status: { $ne: "cancelado" },
-							dataVenda: { $gte: { $date: inicio.toISOString() }, $lt: { $date: fim.toISOString() } },
-						},
-					},
-					{
-						$group: {
-							_id: { $dateToString: { format: "%Y-%m-%d", date: "$dataVenda", timezone: "America/Sao_Paulo" } },
-							bruto: { $sum: "$valorBrutoCentavos" },
-							vendas: { $addToSet: { $ifNull: ["$vendaId", "$evoIdSale"] } },
-						},
-					},
-				],
-				cursor: { batchSize: 10_000 },
-				// biome-ignore lint: o tipo do Prisma não aceita o pipeline genérico.
-			} as any) as unknown as Promise<{
-				cursor: { firstBatch: { _id: string; bruto: number; vendas: unknown[] }[] };
-			}>,
-			db.stone_parcelas.findMany({
-				where: { cancelada: false, capturaEm: { gte: inicio, lt: fim } },
-				select: { chave: true, capturaEm: true, bruto: true },
-			}),
-		]);
-		const porDia = new Map<string, DiaVendaCartao>();
-		const linha = (dia: string) => {
-			let l = porDia.get(dia);
-			if (!l) {
-				l = { dia, recepcao: 0, recepcaoVendas: 0, stone: 0, stoneVendas: 0, diferenca: 0 };
-				porDia.set(dia, l);
-			}
-			return l;
-		};
-		for (const r of doRecepcao.cursor.firstBatch) {
-			const l = linha(r._id);
-			l.recepcao += r.bruto / 100;
-			l.recepcaoVendas += r.vendas.length;
-		}
-		const contadas = new Set<string>();
-		for (const p of daStone) {
-			if (!p.capturaEm) continue;
-			const l = linha(diaBrasilia(p.capturaEm));
-			l.stone += p.bruto; // soma das parcelas = valor da venda
-			if (!contadas.has(p.chave)) {
-				contadas.add(p.chave);
-				l.stoneVendas++;
-			}
-		}
-		for (const l of porDia.values()) {
-			l.recepcao = arredondar(l.recepcao);
-			l.stone = arredondar(l.stone);
-			l.diferenca = arredondar(l.recepcao - l.stone);
-			vendas.push(l);
-		}
-	}
-	return { naoPagas, vendas: vendas.sort((a, b) => b.dia.localeCompare(a.dia)) };
+	const ate = ultimos[0];
+	const vendas =
+		ate && ate >= de
+			? await conferirVendas(de, ate)
+			: { batem: 0, outroDia: [], codigoDiferente: [], valorDiferente: [], soRecepcao: [], soStone: [] };
+	return { naoPagas, vendas };
 }
