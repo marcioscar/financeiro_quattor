@@ -235,6 +235,12 @@ model stone_arquivos {
     /// Depósitos da Stone no banco naquele dia:
     /// [{ id, valor, walletTypeId, bandeira, tipo, banco, agencia, conta }].
     depositos Json?
+    /// true quando as parcelas deste arquivo já foram gravadas em `stone_parcelas`.
+    comParcelas Boolean?
+    /// O que a Stone abateu ou somou no depósito do dia, além das parcelas
+    /// pagas: [{ tipo: "cancelamento" | "ajuste", descricao, valor (negativo =
+    /// desconto), chave?, parcela?, vendaEm? }]. Depósito = parcelas pagas + ajustes.
+    ajustes Json?
 
     @@index([stoneCode, data])
 }
@@ -325,4 +331,30 @@ model saldos {
     /// Dia civil a que o saldo se refere (UTC meia-noite).
     data         DateTime
     atualizadoEm DateTime
+}
+
+/// Parcelas de cartão da Stone, uma por parcela de venda (`chave` é o
+/// AcquirerTransactionKey). Vêm dos arquivos diários de conciliação, como no
+/// brassacoAdm: a captura traz a data prevista e o líquido de cada parcela; o
+/// arquivo do dia do pagamento marca `pagaEm`. Coleção só deste sistema.
+model stone_parcelas {
+    id          String    @id @default(auto()) @map("_id") @db.ObjectId
+    stoneCode   String
+    chave       String
+    parcela     Int
+    parcelas    Int?
+    /// "debito" | "credito"; ausente quando só veio o pagamento.
+    tipo        String?
+    capturaEm   DateTime?
+    bruto       Float
+    liquido     Float
+    /// Dia previsto do pagamento na Stone, `YYYY-MM-DD`.
+    previstaEm  String
+    /// Dia em que a Stone pagou, `YYYY-MM-DD`; nulo enquanto não pagou.
+    pagaEm      String?
+    pagamentoId String?
+    cancelada   Boolean   @default(false)
+
+    @@index([stoneCode, chave])
+    @@index([previstaEm])
 }

@@ -6,13 +6,17 @@ import { hojeDataCivilUTC, horaBrasil, somarDiasISO } from "~/lib/despesas-calen
  * API de Conciliação da Stone (acesso de cliente, só leitura).
  *
  * A Stone publica um arquivo por máquina (StoneCode) e por dia, liberado a
- * partir das 5h do dia seguinte. Daqui só interessa `payments`: os depósitos
- * que a Stone fez no banco naquele dia. Baixamos os dias em ordem, sem
- * buracos, desde `INICIO_DOWNLOAD_STONE`, e gravamos um registro por máquina e
- * dia em `stone_arquivos`. Baixar de novo o mesmo dia só atualiza o registro.
+ * partir das 5h do dia seguinte. Cada arquivo traz:
+ * - `payments`: os depósitos que a Stone fez no banco naquele dia (é o que a
+ *   Conciliação lança como receita);
+ * - `financialTransactions`: as vendas capturadas no dia, com o líquido e a
+ *   data prevista de cada parcela;
+ * - `financialTransactionsAccounts`: as parcelas PAGAS no dia.
+ * Baixamos os dias em ordem, sem buracos, desde `INICIO_DOWNLOAD_STONE`, e
+ * gravamos um registro por máquina e dia em `stone_arquivos` e uma linha por
+ * parcela em `stone_parcelas`. Baixar de novo o mesmo dia não duplica nada.
  *
- * Mesma integração do brassacoAdm (app/models/stone.server.ts), reduzida aos
- * depósitos.
+ * Mesma integração do brassacoAdm (app/models/stone.server.ts).
  */
 
 const BASE_URL = "https://conciliation.stone.com.br/v2/merchant";
@@ -35,15 +39,107 @@ type PagamentoArquivo = {
 	favoredBankAccount?: { bankCode?: string; bankBranch?: string; bankAccountNumber?: string };
 };
 
-type TransacaoPaga = {
+type ParcelaArquivo = {
+	installmentNumber?: number | string;
+	grossAmount?: string;
+	netAmount?: string;
+	previsionPaymentDate?: string;
+	originalPaymentDate?: string;
+	paymentDate?: string;
+	paymentId?: string | number;
+};
+
+type CancelamentoArquivo = {
+	installmentNumber?: string | number;
+	returnedAmount?: string;
+	billing?: { chargedAmount?: string; chargeDate?: string };
+};
+
+type EventoArquivo = { description?: string; type?: number; amount?: string; paymentDate?: string };
+
+type TransacaoArquivo = {
+	events?: Record<string, number | string>;
+	cancellations?: CancelamentoArquivo[];
+	chargebacks?: CancelamentoArquivo[];
+	acquirerTransactionKey?: string;
 	captureLocalDateTime?: string;
-	installments?: { paymentId?: string | number; paymentDate?: string }[];
+	accountType?: string;
+	numberOfInstallments?: string;
+	installments?: ParcelaArquivo[];
 };
 
 type ArquivoConciliacao = {
 	payments?: PagamentoArquivo[];
-	financialTransactionsAccounts?: TransacaoPaga[];
+	financialTransactions?: TransacaoArquivo[];
+	financialTransactionsAccounts?: TransacaoArquivo[];
+	financialEventAccounts?: EventoArquivo[];
 };
+
+export type AjusteStone = {
+	tipo: "cancelamento" | "chargeback" | "ajuste";
+	descricao: string;
+	/** Negativo = descontado do depósito. */
+	valor: number;
+	chave: string | null;
+	parcela: number | null;
+	/** Dia da venda, `YYYY-MM-DD`. */
+	vendaEm: string | null;
+};
+
+const NOMES_EVENTO: Record<string, string> = {
+	CrossBalance: "Ajuste entre carteiras (crédito/débito)",
+};
+
+/**
+ * Cancelamentos e chargebacks cobrados no dia (a Stone desconta do depósito a
+ * parcela que já tinha repassado) e os outros eventos financeiros. Medido em
+ * dez/2026: depósito = parcelas pagas + a soma destes valores, ao centavo.
+ */
+function lerAjustes(arquivo: ArquivoConciliacao, dia: string): AjusteStone[] {
+	const ajustes: AjusteStone[] = [];
+	for (const t of arquivo.financialTransactionsAccounts ?? []) {
+		const vendaEm = diaStone(t.captureLocalDateTime);
+		for (const [tipo, lista] of [
+			["cancelamento", t.cancellations],
+			["chargeback", t.chargebacks],
+		] as const) {
+			for (const c of lista ?? []) {
+				if (diaStone(c.billing?.chargeDate) !== dia) continue;
+				const valor = numero(c.billing?.chargedAmount);
+				if (!valor) continue;
+				const parcela = numero(c.installmentNumber) || null;
+				ajustes.push({
+					tipo,
+					descricao: `${tipo === "cancelamento" ? "Cancelamento" : "Chargeback"} da venda de ${
+						vendaEm ? vendaEm.split("-").reverse().join("/") : "?"
+					}${parcela ? `, parcela ${parcela}` : ""}`,
+					valor: -valor,
+					chave: t.acquirerTransactionKey ?? null,
+					parcela,
+					vendaEm,
+				});
+			}
+		}
+	}
+	for (const e of arquivo.financialEventAccounts ?? []) {
+		const valor = numero(e.amount);
+		if (!valor) continue;
+		ajustes.push({
+			tipo: "ajuste",
+			descricao: NOMES_EVENTO[e.description ?? ""] ?? e.description ?? "Ajuste da Stone",
+			valor,
+			chave: null,
+			parcela: null,
+			vendaEm: null,
+		});
+	}
+	return ajustes;
+}
+
+/** Ajustes gravados de um arquivo (o campo é Json no banco). */
+export function ajustesDoArquivo(json: unknown): AjusteStone[] {
+	return Array.isArray(json) ? (json as AjusteStone[]) : [];
+}
 
 function numero(v: string | number | undefined | null) {
 	const n = Number(v ?? 0);
@@ -58,6 +154,17 @@ function chaveStone() {
 function ultimoDiaDisponivel(): string {
 	const hoje = hojeDataCivilUTC().toISOString().slice(0, 10);
 	return somarDiasISO(hoje, horaBrasil() >= 5 ? -1 : -2);
+}
+
+/** `YYYYMMDDhhmmss` em horário de Brasília → instante UTC. */
+function instanteStone(valor: string | undefined): Date | null {
+	if (!valor || !/^\d{14}$/.test(valor)) return null;
+	const n = (i: number, t: number) => Number(valor.slice(i, i + t));
+	return new Date(Date.UTC(n(0, 4), n(4, 2) - 1, n(6, 2), n(8, 2) + 3, n(10, 2), n(12, 2)));
+}
+
+function tipoPelaConta(accountType: string | undefined): string | null {
+	return accountType === "1" ? "debito" : accountType === "2" ? "credito" : null;
 }
 
 /** `YYYYMMDD...` → `YYYY-MM-DD`. */
@@ -124,8 +231,130 @@ async function baixarArquivo(stoneCode: string, chave: string, dia: string): Pro
 	return { ok: false, mensagem: `HTTP ${res.status} ${corpo}` };
 }
 
+type NovaParcela = {
+	stoneCode: string;
+	chave: string;
+	parcela: number;
+	parcelas: number | null;
+	tipo: string | null;
+	capturaEm: Date | null;
+	bruto: number;
+	liquido: number;
+	previstaEm: string;
+	pagaEm: string | null;
+	pagamentoId: string | null;
+	cancelada: boolean;
+};
+
+/** Grava as parcelas capturadas, as pagas e os cancelamentos do arquivo (igual ao brassacoAdm). */
+async function gravarParcelas(stoneCode: string, arquivo: ArquivoConciliacao) {
+	const novas = new Map<string, NovaParcela>();
+	const pagamentos = new Map<string, { pagaEm: string; pagamentoId: string | null; base: NovaParcela }>();
+	const canceladas = new Set<string>();
+
+	for (const t of arquivo.financialTransactions ?? []) {
+		const chave = t.acquirerTransactionKey;
+		if (!chave) continue;
+		// Cancelamento ou chargeback: a venda inteira deixa de ser esperada.
+		if (numero(t.events?.cancellations) > 0 || numero(t.events?.chargebacks) > 0) canceladas.add(chave);
+		if (numero(t.events?.captures) <= 0) continue;
+		for (const p of t.installments ?? []) {
+			const previstaEm = diaStone(p.previsionPaymentDate);
+			if (!previstaEm) continue;
+			const parcela = numero(p.installmentNumber) || 1;
+			novas.set(`${chave}#${parcela}`, {
+				stoneCode,
+				chave,
+				parcela,
+				parcelas: numero(t.numberOfInstallments) || null,
+				tipo: tipoPelaConta(t.accountType),
+				capturaEm: instanteStone(t.captureLocalDateTime),
+				bruto: numero(p.grossAmount),
+				liquido: numero(p.netAmount),
+				previstaEm,
+				pagaEm: null,
+				pagamentoId: null,
+				cancelada: false,
+			});
+		}
+	}
+
+	for (const t of arquivo.financialTransactionsAccounts ?? []) {
+		const chave = t.acquirerTransactionKey;
+		if (!chave) continue;
+		for (const p of t.installments ?? []) {
+			const pagaEm = diaStone(p.paymentDate);
+			if (!pagaEm) continue;
+			const parcela = numero(p.installmentNumber) || 1;
+			pagamentos.set(`${chave}#${parcela}`, {
+				pagaEm,
+				pagamentoId: p.paymentId != null ? String(p.paymentId) : null,
+				// Venda de antes do primeiro arquivo baixado: a parcela nasce no pagamento.
+				base: {
+					stoneCode,
+					chave,
+					parcela,
+					parcelas: null,
+					tipo: null,
+					capturaEm: instanteStone(t.captureLocalDateTime),
+					bruto: numero(p.grossAmount),
+					liquido: numero(p.netAmount),
+					previstaEm: diaStone(p.originalPaymentDate) ?? pagaEm,
+					pagaEm: null,
+					pagamentoId: null,
+					cancelada: false,
+				},
+			});
+		}
+	}
+
+	const chaves = [
+		...new Set([
+			...[...novas.values()].map((n) => n.chave),
+			...[...pagamentos.values()].map((p) => p.base.chave),
+			...canceladas,
+		]),
+	];
+	const existentes = chaves.length
+		? await db.stone_parcelas.findMany({
+				where: { stoneCode, chave: { in: chaves } },
+				select: { id: true, chave: true, parcela: true },
+			})
+		: [];
+	const idPorChave = new Map(existentes.map((e) => [`${e.chave}#${e.parcela}`, e.id]));
+
+	const criar: NovaParcela[] = [];
+	for (const [k, nova] of novas) if (!idPorChave.has(k)) criar.push(nova);
+	for (const [k, pg] of pagamentos) {
+		const id = idPorChave.get(k);
+		if (id) {
+			await db.stone_parcelas.update({ where: { id }, data: { pagaEm: pg.pagaEm, pagamentoId: pg.pagamentoId } });
+			continue;
+		}
+		const pendente = criar.find((c) => `${c.chave}#${c.parcela}` === k);
+		if (pendente) Object.assign(pendente, { pagaEm: pg.pagaEm, pagamentoId: pg.pagamentoId });
+		else criar.push({ ...pg.base, pagaEm: pg.pagaEm, pagamentoId: pg.pagamentoId });
+	}
+	for (const c of criar) if (canceladas.has(c.chave)) c.cancelada = true;
+	if (criar.length) await db.stone_parcelas.createMany({ data: criar });
+	if (canceladas.size) {
+		await db.stone_parcelas.updateMany({
+			where: { stoneCode, chave: { in: [...canceladas] } },
+			data: { cancelada: true },
+		});
+	}
+}
+
 async function gravarArquivo(stoneCode: string, dia: string, arquivo: ArquivoConciliacao) {
-	const registro = { stoneCode, data: dia, baixadoEm: new Date(), depositos: lerDepositos(arquivo) };
+	await gravarParcelas(stoneCode, arquivo);
+	const registro = {
+		stoneCode,
+		data: dia,
+		baixadoEm: new Date(),
+		depositos: lerDepositos(arquivo),
+		ajustes: lerAjustes(arquivo, dia),
+		comParcelas: true,
+	};
 	const anterior = await db.stone_arquivos.findFirst({ where: { stoneCode, data: dia } });
 	if (anterior) await db.stone_arquivos.update({ where: { id: anterior.id }, data: registro });
 	else await db.stone_arquivos.create({ data: registro });
@@ -136,9 +365,10 @@ async function diasPendentes(stoneCode: string): Promise<string[]> {
 	const fim = ultimoDiaDisponivel();
 	const baixados = await db.stone_arquivos.findMany({
 		where: { stoneCode, data: { gte: INICIO_DOWNLOAD_STONE, lte: fim } },
-		select: { data: true },
+		select: { data: true, comParcelas: true, ajustes: true },
 	});
-	const jaTem = new Set(baixados.map((b) => b.data));
+	// Arquivo baixado antes de existirem parcelas e ajustes é baixado de novo.
+	const jaTem = new Set(baixados.filter((b) => b.comParcelas && b.ajustes != null).map((b) => b.data));
 	const dias: string[] = [];
 	for (let d = INICIO_DOWNLOAD_STONE; d <= fim; d = somarDiasISO(d, 1)) if (!jaTem.has(d)) dias.push(d);
 	return dias;

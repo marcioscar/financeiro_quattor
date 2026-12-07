@@ -69,8 +69,10 @@ export function diaNoBanco(diaStone: string): string {
 }
 
 /**
- * Primeiro arquivo da Stone a baixar: alguns dias antes do início, porque um
- * depósito registrado no fim de semana ou feriado anterior só cai no banco
- * no primeiro dia útil (ex.: Stone 30/11 → banco 01/12).
+ * Primeiro arquivo da Stone a baixar: 60 dias antes do início. As vendas
+ * desses dias trazem a data prevista das parcelas que vencem a partir de
+ * 01/12 (crédito à vista cai em D+30), e assim a Conciliação sabe o que era
+ * esperado. Também cobre o depósito de fim de semana/feriado que só cai no
+ * banco no primeiro dia útil (ex.: Stone 30/11 → banco 01/12).
  */
-export const INICIO_DOWNLOAD_STONE = "2026-11-27";
+export const INICIO_DOWNLOAD_STONE = "2026-10-02";

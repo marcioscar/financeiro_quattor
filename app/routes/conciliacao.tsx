@@ -1,9 +1,16 @@
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
+import { AlertTriangle, CircleCheck, ChevronDown, ChevronRight } from "lucide-react";
 import { useFetcher, useSearchParams } from "react-router";
 import type { Route } from "./+types/conciliacao";
 import { hojeDataCivilUTC, somarDiasISO } from "~/lib/despesas-calendar";
 import { INICIO_CONCILIACAO } from "~/lib/stone";
-import { confirmarDia, getDiasCartao, type DiaCartao } from "~/models/conciliacao.server";
+import {
+	confirmarDia,
+	getConferenciaCartao,
+	getDiasCartao,
+	type ConferenciaCartao,
+	type DiaCartao,
+} from "~/models/conciliacao.server";
 import { sincronizarStone, statusStone } from "~/models/stone.server";
 import { Button } from "~/components/ui/button";
 import { Badge } from "~/components/ui/badge";
@@ -45,8 +52,11 @@ export async function loader({ request }: Route.LoaderArgs) {
 		await sincronizarStone(AUTO_SINCRONIZAR_ATE);
 		status = await statusStone();
 	}
-	const cartoes = await getDiasCartao(de, hoje);
-	return { dias, status, cartoes };
+	const [cartoes, conferencia] = await Promise.all([
+		getDiasCartao(de, hoje),
+		getConferenciaCartao(de, new Map(status.maquinas.map((m) => [m.stoneCode, m.ultimoDia]))),
+	]);
+	return { dias, status, cartoes, conferencia };
 }
 
 function texto(formData: FormData, campo: string) {
@@ -91,7 +101,7 @@ const valorPendente = (d: DiaCartao) =>
 	d.depositos.filter((x) => !x.lancada).reduce((s, x) => s + x.valor, 0);
 
 export default function Conciliacao({ loaderData }: Route.ComponentProps) {
-	const { dias, status, cartoes } = loaderData;
+	const { dias, status, cartoes, conferencia } = loaderData;
 	const [searchParams, setSearchParams] = useSearchParams();
 	const fetcherTodos = useFetcher<typeof action>();
 	const fetcherSync = useFetcher<typeof action>();
@@ -160,6 +170,8 @@ export default function Conciliacao({ loaderData }: Route.ComponentProps) {
 			</p>
 			{erro ? <p className='text-sm text-red-600'>{erro}</p> : null}
 
+			<Conferencia conferencia={conferencia} />
+
 			<div className='rounded-md border'>
 				<Table>
 					<TableHeader>
@@ -217,6 +229,7 @@ export default function Conciliacao({ loaderData }: Route.ComponentProps) {
 												· extrato: {brl(d.totalExtrato)}
 											</span>
 										) : null}
+										<ResumoPrevisto dia={d} />
 									</TableCell>
 									<TableCell className='text-right font-mono font-medium tabular-nums'>
 										{brl(d.totalStone)}
@@ -256,5 +269,195 @@ function StatusDia({ dia: d }: { dia: DiaCartao }) {
 			</Button>
 			{fetcher.data?.erro ? <span className='text-xs text-red-600'>{fetcher.data.erro}</span> : null}
 		</fetcher.Form>
+	);
+}
+
+/** Previsto pela Stone x pago x depositado, com os descontos do dia. */
+function ResumoPrevisto({ dia: d }: { dia: DiaCartao }) {
+	const [aberto, setAberto] = useState(false);
+	const descontos = d.ajustes.reduce((s, a) => s + a.valor, 0);
+	return (
+		<div className='mt-1 flex flex-col gap-1 text-xs text-muted-foreground'>
+			<span className='flex flex-wrap items-center gap-x-1.5'>
+				<span>previsto {brl(d.previsto)}</span>
+				{d.naoPago > 0.005 ? (
+					<span className='inline-flex items-center gap-1 font-medium text-red-600'>
+						<AlertTriangle className='size-3.5' />
+						{brl(d.naoPago)} não pago
+					</span>
+				) : (
+					<span className='inline-flex items-center gap-1 text-emerald-700'>
+						<CircleCheck className='size-3.5' /> tudo pago
+					</span>
+				)}
+				{Math.abs(d.pagas - d.previsto + d.naoPago) > 0.01 ? (
+					<span>· pago {brl(d.pagas)}</span>
+				) : null}
+				{d.ajustes.length ? (
+					<button
+						type='button'
+						onClick={() => setAberto((v) => !v)}
+						className='inline-flex items-center gap-0.5 underline-offset-2 hover:underline'>
+						· {descontos < 0 ? "descontos" : "ajustes"} {brl(descontos)}
+						{aberto ? <ChevronDown className='size-3' /> : <ChevronRight className='size-3' />}
+					</button>
+				) : null}
+			</span>
+			{aberto ? (
+				<ul className='ml-2 border-l pl-2'>
+					{d.ajustes.map((a, i) => (
+						<li key={i} className='flex justify-between gap-4'>
+							<span>
+								{a.apelido} · {a.descricao}
+							</span>
+							<span className={`font-mono tabular-nums ${a.valor < 0 ? "text-red-600" : ""}`}>
+								{brl(a.valor)}
+							</span>
+						</li>
+					))}
+				</ul>
+			) : null}
+		</div>
+	);
+}
+
+function Alerta({
+	ok,
+	titulo,
+	resumo,
+	children,
+}: {
+	ok: boolean;
+	titulo: string;
+	resumo: React.ReactNode;
+	children?: React.ReactNode;
+}) {
+	const [aberto, setAberto] = useState(false);
+	return (
+		<div
+			className={`rounded-xl border p-4 ${
+				ok
+					? "border-emerald-200 bg-emerald-50/60 dark:border-emerald-900 dark:bg-emerald-950/20"
+					: "border-amber-200 bg-amber-50/70 dark:border-amber-900 dark:bg-amber-950/20"
+			}`}>
+			<div className='flex items-start gap-3'>
+				{ok ? (
+					<CircleCheck className='mt-0.5 size-5 shrink-0 text-emerald-600' />
+				) : (
+					<AlertTriangle className='mt-0.5 size-5 shrink-0 text-amber-600' />
+				)}
+				<div className='min-w-0 flex-1'>
+					<p className='font-medium'>{titulo}</p>
+					<div className='text-sm text-muted-foreground'>{resumo}</div>
+				</div>
+				{children ? (
+					<Button size='sm' variant='outline' className='shrink-0 bg-background' onClick={() => setAberto((v) => !v)}>
+						{aberto ? "Esconder" : "Ver detalhes"}
+					</Button>
+				) : null}
+			</div>
+			{aberto && children ? <div className='mt-3 rounded-lg border bg-background p-2'>{children}</div> : null}
+		</div>
+	);
+}
+
+/** O que devia ter chegado e não chegou, e recepção x maquininha (igual ao brassacoAdm). */
+function Conferencia({ conferencia }: { conferencia: ConferenciaCartao }) {
+	const { naoPagas, vendas } = conferencia;
+	const totalNaoPago = naoPagas.reduce((s, p) => s + p.liquido, 0);
+	const divergentes = vendas.filter((v) => Math.abs(v.diferenca) >= 0.01);
+	return (
+		<div className='grid items-start gap-4 lg:grid-cols-2'>
+			<Alerta
+				ok={naoPagas.length === 0}
+				titulo='Previsto x depositado'
+				resumo={
+					naoPagas.length === 0 ? (
+						"Tudo o que a Stone previu pagar até o último arquivo baixado foi pago. Os descontos de cada dia (cancelamentos) aparecem no total do dia."
+					) : (
+						<>
+							{naoPagas.length}{" "}
+							{naoPagas.length === 1 ? "parcela prevista não foi paga" : "parcelas previstas não foram pagas"}:{" "}
+							<span className='font-medium text-foreground'>{brl(totalNaoPago)}</span>. Confira no portal da Stone.
+						</>
+					)
+				}>
+				{naoPagas.length ? (
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Cairia em</TableHead>
+								<TableHead>Máquina</TableHead>
+								<TableHead>Venda</TableHead>
+								<TableHead className='text-right'>Líquido</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{naoPagas.map((p, i) => (
+								<TableRow key={`${p.stoneCode}-${p.previstaEm}-${i}`}>
+									<TableCell>{rotuloDia(p.diaBanco)}</TableCell>
+									<TableCell>{p.apelido}</TableCell>
+									<TableCell className='text-sm text-muted-foreground'>
+										{p.vendaEm ? rotuloDia(p.vendaEm) : "?"} · {p.tipo === "debito" ? "débito" : "crédito"}
+										{p.parcelas && p.parcelas > 1 ? ` · parcela ${p.parcela}/${p.parcelas}` : ""}
+									</TableCell>
+									<TableCell className='text-right font-mono tabular-nums'>{brl(p.liquido)}</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				) : null}
+			</Alerta>
+
+			<Alerta
+				ok={divergentes.length === 0}
+				titulo='Vendas no cartão: recepção x maquininha'
+				resumo={
+					!vendas.length
+						? "Ainda não há dias baixados da Stone no período."
+						: divergentes.length === 0
+							? "Em todos os dias, o cartão lançado na recepção bate com o que as maquininhas passaram."
+							: `${divergentes.length} ${divergentes.length === 1 ? "dia com diferença" : "dias com diferença"} entre a recepção e a maquininha.`
+				}>
+				{divergentes.length ? (
+					<>
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Dia</TableHead>
+									<TableHead className='text-right'>Recepção</TableHead>
+									<TableHead className='text-right'>Maquininha</TableHead>
+									<TableHead className='text-right'>Diferença</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody className='font-mono tabular-nums'>
+								{divergentes.map((v) => (
+									<TableRow key={v.dia}>
+										<TableCell className='font-sans'>{rotuloDia(v.dia)}</TableCell>
+										<TableCell className='text-right'>
+											{brl(v.recepcao)}
+											<span className='block font-sans text-xs text-muted-foreground'>
+												{v.recepcaoVendas} {v.recepcaoVendas === 1 ? "venda" : "vendas"}
+											</span>
+										</TableCell>
+										<TableCell className='text-right'>
+											{brl(v.stone)}
+											<span className='block font-sans text-xs text-muted-foreground'>
+												{v.stoneVendas} {v.stoneVendas === 1 ? "venda" : "vendas"}
+											</span>
+										</TableCell>
+										<TableCell className='text-right font-medium text-amber-700'>{brl(v.diferenca)}</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+						<p className='px-2 pt-2 text-xs text-muted-foreground'>
+							Positiva: a recepção lançou cartão que não passou nas maquininhas. Negativa: passou na maquininha
+							sem venda de cartão na recepção (lançada em outra forma, ou em outro dia). Valores brutos.
+						</p>
+					</>
+				) : null}
+			</Alerta>
+		</div>
 	);
 }
