@@ -1,22 +1,15 @@
 import { useRef } from "react";
+import { CabecalhoPagina, FaixaIndicadores, GradeKpis, Kpi, MiniKpi, Pagina } from "~/components/pagina";
 import { useFetcher, useSearchParams } from "react-router";
 import {
 	AlertCircle,
 	FileWarning,
 	History,
 	ReceiptText,
-	Scale,
 	Upload,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "~/components/ui/card";
 import {
 	Select,
 	SelectContent,
@@ -131,10 +124,8 @@ export default function NotasFiscais({ loaderData }: Route.ComponentProps) {
 	const diferenca = stone.totalBruto - resumo.valorTotal;
 
 	return (
-		<div className="container mx-auto space-y-6">
-			<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-				<h1 className="text-2xl font-bold text-orange-500">Notas Fiscais</h1>
-				<div className="flex flex-wrap items-center gap-2">
+		<Pagina>
+			<CabecalhoPagina titulo="Notas fiscais" descricao="Notas de serviço emitidas pelo recepcao no mês.">
 					<Select
 						value={String(resumo.mes)}
 						onValueChange={(v) => atualizarFiltro("mes", v)}>
@@ -188,8 +179,7 @@ export default function NotasFiscais({ loaderData }: Route.ComponentProps) {
 							{fetcher.state !== "idle" ? "Importando..." : "Importar CSV Stone"}
 						</Button>
 					</fetcher.Form>
-				</div>
-			</div>
+			</CabecalhoPagina>
 
 			{fetcher.data?.error && (
 				<Alert variant="destructive">
@@ -212,90 +202,45 @@ export default function NotasFiscais({ loaderData }: Route.ComponentProps) {
 				</Alert>
 			)}
 
-			<div className="grid gap-4 sm:grid-cols-3">
-				<Card>
-					<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-						<CardTitle className="text-sm font-medium">
-							Valor total emitido
-						</CardTitle>
-						<ReceiptText className="size-4 text-muted-foreground" />
-					</CardHeader>
-					<CardContent>
-						<div className="text-2xl font-bold">
-							{formatadorMoeda.format(resumo.valorTotal)}
-						</div>
-						<CardDescription>
-							{resumo.quantidade} nota(s) emitida(s) no mês
-						</CardDescription>
-					</CardContent>
-				</Card>
-				<Card>
-					<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-						<CardTitle className="text-sm font-medium">Recusadas pela prefeitura</CardTitle>
-						<FileWarning className="size-4 text-muted-foreground" />
-					</CardHeader>
-					<CardContent>
-						<div className={`text-2xl font-bold ${resumo.comErro ? "text-red-600" : ""}`}>
-							{resumo.comErro}
-						</div>
-						<CardDescription>emissões do recepcao com erro no mês (corrigir lá)</CardDescription>
-					</CardContent>
-				</Card>
-				<Card>
-					<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-						<CardTitle className="text-sm font-medium">Histórico da EVO</CardTitle>
-						<History className="size-4 text-muted-foreground" />
-					</CardHeader>
-					<CardContent>
-						<div className="text-2xl font-bold">{resumo.daEvo}</div>
-						<CardDescription>notas antigas, gravadas antes de a EVO ser desativada</CardDescription>
-					</CardContent>
-				</Card>
-			</div>
+			<GradeKpis colunas={3}>
+				<Kpi
+					titulo="Valor total emitido"
+					icone={ReceiptText}
+					tom="azul"
+					valor={formatadorMoeda.format(resumo.valorTotal)}
+					linha={<span>{resumo.quantidade} {resumo.quantidade === 1 ? "nota emitida" : "notas emitidas"} no mês</span>}
+				/>
+				<Kpi
+					titulo="Recusadas pela prefeitura"
+					icone={FileWarning}
+					tom={resumo.comErro ? "vermelho" : "cinza"}
+					valor={resumo.comErro}
+					valorClasse={resumo.comErro ? "text-rose-600" : ""}
+					linha={<span>emissões com erro no mês (corrigir no recepcao)</span>}
+				/>
+				<Kpi
+					titulo="Histórico da EVO"
+					icone={History}
+					tom="cinza"
+					valor={resumo.daEvo}
+					linha={<span>notas antigas, de antes de a EVO ser desativada</span>}
+				/>
+			</GradeKpis>
 
-			<Card>
-				<CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-					<CardTitle className="text-sm font-medium">
-						Conciliação com a Stone
-					</CardTitle>
-					<Scale className="size-4 text-muted-foreground" />
-				</CardHeader>
-				<CardContent>
-					<div className="grid gap-4 sm:grid-cols-3">
-						<div>
-							<div className="text-2xl font-bold">
-								{formatadorMoeda.format(stone.totalBruto)}
-							</div>
-							<CardDescription>
-								Vendido na Stone ({stone.quantidade} venda(s) aprovada(s), valor
-								bruto)
-							</CardDescription>
-						</div>
-						<div>
-							<div className="text-2xl font-bold">
-								{formatadorMoeda.format(resumo.valorTotal)}
-							</div>
-							<CardDescription>Notas fiscais emitidas</CardDescription>
-						</div>
-						<div>
-							<div
-								className={`text-2xl font-bold ${
-									Math.abs(diferenca) < 0.01
-										? ""
-										: diferenca > 0
-											? "text-orange-500"
-											: "text-red-600"
-								}`}>
-								{formatadorMoeda.format(diferenca)}
-							</div>
-							<CardDescription>
-								Diferença (Stone − NF). Positivo = vendido sem nota
-								correspondente ainda.
-							</CardDescription>
-						</div>
-					</div>
-				</CardContent>
-			</Card>
+			<FaixaIndicadores colunas={3}>
+				<MiniKpi
+					titulo="Vendido na Stone"
+					valor={formatadorMoeda.format(stone.totalBruto)}
+					nota={`${stone.quantidade} ${stone.quantidade === 1 ? "venda aprovada" : "vendas aprovadas"}, valor bruto`}
+				/>
+				<MiniKpi titulo="Notas fiscais emitidas" valor={formatadorMoeda.format(resumo.valorTotal)} />
+				<MiniKpi
+					titulo="Diferença (Stone − NF)"
+					valor={formatadorMoeda.format(diferenca)}
+					valorClasse={Math.abs(diferenca) < 0.01 ? "" : diferenca > 0 ? "text-orange-600" : "text-rose-600"}
+					nota="positivo = vendido sem nota ainda"
+				/>
+			</FaixaIndicadores>
 
 			<DataTable
 				columns={getColumnsNotasFiscais()}
@@ -303,6 +248,6 @@ export default function NotasFiscais({ loaderData }: Route.ComponentProps) {
 				filterColumn="nomeCliente"
 				filterPlaceholder="Filtrar por cliente..."
 			/>
-		</div>
+		</Pagina>
 	);
 }

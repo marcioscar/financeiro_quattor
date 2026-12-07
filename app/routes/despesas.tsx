@@ -16,6 +16,7 @@ import { getColumns } from "~/components/columns-desp";
 import { DialogNovaDespesa } from "~/components/despesas/dialog-nova-despesa";
 import { DialogEditarDespesa } from "~/components/despesas/dialog-editar-despesa";
 import type { Despesa } from "~/components/columns-desp";
+import { CabecalhoPagina, FaixaIndicadores, MiniKpi, Pagina } from "~/components/pagina";
 
 export async function loader() {
 	// Garante que o lançamento de salários do mês reflita a folha paga.
@@ -186,32 +187,38 @@ export default function Despesas() {
 	const { despesas } = useLoaderData<typeof loader>();
 	const [editingDespesa, setEditingDespesa] = useState<Despesa | null>(null);
 
-	const totalDespesas = useMemo(() => {
+	const resumo = useMemo(() => {
 		const hoje = new Date();
 		const mesRef = hoje.getMonth() + 1;
 		const anoRef = hoje.getFullYear();
-		return despesas.reduce((acc, d) => {
-			if (!despesaCaiNoMesCivil(d.data, anoRef, mesRef)) return acc;
-			return acc + (d.valor ?? 0);
-		}, 0);
+		let total = 0;
+		let pagas = 0;
+		let qtd = 0;
+		let qtdAbertas = 0;
+		for (const d of despesas) {
+			if (!despesaCaiNoMesCivil(d.data, anoRef, mesRef)) continue;
+			total += d.valor ?? 0;
+			qtd++;
+			if (d.pago) pagas += d.valor ?? 0;
+			else qtdAbertas++;
+		}
+		return { total, pagas, abertas: total - pagas, qtd, qtdAbertas };
 	}, [despesas]);
 
 	return (
-		<div className="container mx-auto space-y-6">
-			<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-				<div className="flex flex-wrap items-center gap-2">
-					<h1 className="text-2xl font-bold text-orange-500">Despesas</h1>
-					<DialogNovaDespesa />
-				</div>
-				<div className="rounded-lg border bg-stone-50 px-4 py-2">
-					<p className="text-xs font-medium text-stone-500">
-						Total do mês
-					</p>
-					<p className="text-lg font-semibold text-orange-600">
-						{formatarMoeda(totalDespesas)}
-					</p>
-				</div>
-			</div>
+		<Pagina>
+			<CabecalhoPagina titulo="Despesas" descricao="Todas as despesas, pagas e a pagar.">
+				<DialogNovaDespesa />
+			</CabecalhoPagina>
+			<FaixaIndicadores colunas={3}>
+				<MiniKpi titulo="Total do mês" valor={formatarMoeda(resumo.total)} nota={`${resumo.qtd} lançamentos`} />
+				<MiniKpi titulo="Pagas no mês" valor={formatarMoeda(resumo.pagas)} />
+				<MiniKpi
+					titulo="A pagar no mês"
+					valor={formatarMoeda(resumo.abertas)}
+					nota={`${resumo.qtdAbertas} ${resumo.qtdAbertas === 1 ? "conta" : "contas"}`}
+				/>
+			</FaixaIndicadores>
 			<DataTable
 				columns={getColumns({
 					variant: "despesas",
@@ -230,6 +237,6 @@ export default function Despesas() {
 					onClose={() => setEditingDespesa(null)}
 				/>
 			)}
-		</div>
+		</Pagina>
 	);
 }

@@ -1,4 +1,5 @@
 import type { Route } from "./+types/repasse-professores";
+import { CabecalhoPagina, Pagina } from "~/components/pagina";
 import {
   carregarRepasse,
   salvarRepasseMes,
@@ -146,19 +147,16 @@ export async function action({ request }: Route.ActionArgs) {
 
 export default function GerencialRepasseProfessoresRoute({ loaderData, actionData }: Route.ComponentProps) {
   return (
-    <main className="p-6">
-      <div className="mb-6">
-        <h1 className="text-2xl font-semibold">Repasse de professores</h1>
-        <p className="text-muted-foreground text-sm">
-          Alunos ativos por modalidade, com o professor da turma e o repasse (50% da mensalidade) — pra fechar o
-          pagamento do mês.
-        </p>
-      </div>
+    <Pagina>
+      <CabecalhoPagina
+        titulo="Repasse de professores"
+        descricao="Alunos ativos por modalidade, com o professor da turma e o repasse (50% da mensalidade), para fechar o pagamento do mês."
+      />
       <RepasseProfessoresPage
         planos={FILTROS_PLANO}
         loaderData={loaderData}
         actionData={actionData}
       />
-    </main>
+    </Pagina>
   );
 }

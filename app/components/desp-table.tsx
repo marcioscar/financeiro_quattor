@@ -20,6 +20,7 @@ import {
 	TableRow,
 } from "~/components/ui/table";
 
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { useState } from "react";
 import { Input } from "~/components/ui/input";
@@ -90,9 +91,9 @@ export function DataTable<TData extends { id?: string }, TValue>({
 	const linhas = [...table.getTopRows(), ...table.getCenterRows()];
 
 	return (
-		<div className="min-w-0 w-full max-w-full">
+		<div className="flex min-w-0 w-full max-w-full flex-col gap-3">
 			{hasSelection && selectionActions && (
-				<div className="mb-4 flex items-center gap-4 rounded-lg border bg-muted/50 px-4 py-3">
+				<div className="flex items-center gap-4 rounded-lg border bg-muted/50 px-4 py-3">
 					<span className="text-sm font-medium">
 						{selectedRows.length} linha(s) selecionada(s)
 					</span>
@@ -100,18 +101,18 @@ export function DataTable<TData extends { id?: string }, TValue>({
 				</div>
 			)}
 			{filterMode === "global" ? (
-				<div className="flex flex-wrap items-center gap-2 py-4">
+				<div className="flex flex-wrap items-center gap-2">
 					<Input
 						placeholder={filterPlaceholder}
 						value={globalFilter}
 						onChange={(event) => setGlobalFilter(event.target.value)}
-						className="max-w-sm"
+						className="max-w-sm bg-background"
 					/>
 					{filterExtra}
 				</div>
 			) : (
 				filterColumn && (
-					<div className="flex flex-wrap items-center gap-2 py-4">
+					<div className="flex flex-wrap items-center gap-2">
 						<Input
 							placeholder={filterPlaceholder}
 							value={
@@ -120,15 +121,16 @@ export function DataTable<TData extends { id?: string }, TValue>({
 							onChange={(event) =>
 								table.getColumn(filterColumn)?.setFilterValue(event.target.value)
 							}
-							className="max-w-sm"
+							className="max-w-sm bg-background"
 						/>
 						{filterExtra}
 					</div>
 				)
 			)}
-			<div className="max-w-full overflow-x-auto rounded-md border">
+			<div className="max-w-full overflow-hidden rounded-lg border bg-card shadow-xs">
+				<div className="overflow-x-auto">
 				<Table>
-					<TableHeader>
+					<TableHeader className="bg-muted">
 						{table.getHeaderGroups().map((headerGroup) => (
 							<TableRow key={headerGroup.id}>
 								{headerGroup.headers.map((header) => (
@@ -184,21 +186,53 @@ export function DataTable<TData extends { id?: string }, TValue>({
 						)}
 					</TableBody>
 				</Table>
-				<div className="flex items-center justify-end space-x-2 px-4 py-4">
-					<Button
-						variant="outline"
-						size="sm"
-						onClick={() => table.previousPage()}
-						disabled={!table.getCanPreviousPage()}>
-						Anterior
-					</Button>
-					<Button
-						variant="outline"
-						size="sm"
-						onClick={() => table.nextPage()}
-						disabled={!table.getCanNextPage()}>
-						Próximo
-					</Button>
+				</div>
+				<div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-sm text-muted-foreground">
+					<span>
+						{table.getFilteredRowModel().rows.length}{" "}
+						{table.getFilteredRowModel().rows.length === 1 ? "registro" : "registros"}
+					</span>
+					<div className="flex items-center gap-2">
+						<span className="mr-2 font-medium text-foreground">
+							Página {table.getState().pagination.pageIndex + 1} de {Math.max(1, table.getPageCount())}
+						</span>
+						<Button
+							variant="outline"
+							size="icon"
+							className="hidden size-8 lg:flex"
+							onClick={() => table.setPageIndex(0)}
+							disabled={!table.getCanPreviousPage()}
+							aria-label="Primeira página">
+							<ChevronsLeft />
+						</Button>
+						<Button
+							variant="outline"
+							size="icon"
+							className="size-8"
+							onClick={() => table.previousPage()}
+							disabled={!table.getCanPreviousPage()}
+							aria-label="Página anterior">
+							<ChevronLeft />
+						</Button>
+						<Button
+							variant="outline"
+							size="icon"
+							className="size-8"
+							onClick={() => table.nextPage()}
+							disabled={!table.getCanNextPage()}
+							aria-label="Próxima página">
+							<ChevronRight />
+						</Button>
+						<Button
+							variant="outline"
+							size="icon"
+							className="hidden size-8 lg:flex"
+							onClick={() => table.setPageIndex(table.getPageCount() - 1)}
+							disabled={!table.getCanNextPage()}
+							aria-label="Última página">
+							<ChevronsRight />
+						</Button>
+					</div>
 				</div>
 			</div>
 		</div>

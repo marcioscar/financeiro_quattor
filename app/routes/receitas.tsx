@@ -12,6 +12,7 @@ import { getColumnsRec } from "~/components/receitas/columns-rec";
 import { DialogNovaReceita } from "~/components/receitas/dialog-nova-receita";
 import { DialogEditarReceita } from "~/components/receitas/dialog-editar-receita";
 import type { Receita } from "~/components/receitas/columns-rec";
+import { CabecalhoPagina, FaixaIndicadores, MiniKpi, Pagina } from "~/components/pagina";
 
 export async function loader() {
 	const receitas = await getReceitas();
@@ -146,36 +147,38 @@ function formatarMoeda(valor: number | null | undefined): string {
 export default function Receitas() {
 	const { receitas } = useLoaderData<typeof loader>();
 	const [editingReceita, setEditingReceita] = useState<Receita | null>(null);
-	const totalReceitas = useMemo(() => {
+	const resumo = useMemo(() => {
 		const hoje = new Date();
 		const mesAtual = hoje.getMonth();
 		const anoAtual = hoje.getFullYear();
-		return receitas.reduce((acc: number, r: Receita) => {
-			if (!r.data) return acc;
+		let mes = 0;
+		let qtdMes = 0;
+		let stone = 0;
+		let ano = 0;
+		for (const r of receitas as Receita[]) {
+			if (!r.data) continue;
 			const data = new Date(r.data);
-			if (data.getUTCMonth() === mesAtual && data.getUTCFullYear() === anoAtual) {
-				return acc + (r.valor ?? 0);
-			}
-			return acc;
-		}, 0);
+			if (data.getUTCFullYear() !== anoAtual) continue;
+			ano += r.valor ?? 0;
+			if (data.getUTCMonth() !== mesAtual) continue;
+			mes += r.valor ?? 0;
+			qtdMes++;
+			if (r.origem_stone) stone += r.valor ?? 0;
+		}
+		return { mes, qtdMes, stone, ano };
 	}, [receitas]);
 
 	return (
-		<div className="container mx-auto space-y-6">
-			<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-				<div className="flex flex-wrap items-center gap-2">
-					<h1 className="text-2xl font-bold text-orange-500">Receitas</h1>
-					<DialogNovaReceita />
-				</div>
-				<div className="rounded-lg border bg-stone-50 px-4 py-2">
-					<p className="text-xs font-medium text-stone-500">
-						Total do mês
-					</p>
-					<p className="text-lg font-semibold text-orange-600">
-						{formatarMoeda(totalReceitas)}
-					</p>
-				</div>
-			</div>
+		<Pagina>
+			<CabecalhoPagina titulo="Receitas" descricao="Entradas do ano; as de cartão vêm da Conciliação.">
+				<DialogNovaReceita />
+			</CabecalhoPagina>
+			<FaixaIndicadores>
+				<MiniKpi titulo="Total do mês" valor={formatarMoeda(resumo.mes)} nota={`${resumo.qtdMes} lançamentos`} />
+				<MiniKpi titulo="Cartões (Stone) no mês" valor={formatarMoeda(resumo.stone)} nota="confirmados na Conciliação" />
+				<MiniKpi titulo="Outras no mês" valor={formatarMoeda(resumo.mes - resumo.stone)} nota="pix, transferências, rendimentos" />
+				<MiniKpi titulo="Total do ano" valor={formatarMoeda(resumo.ano)} nota={String(new Date().getFullYear())} />
+			</FaixaIndicadores>
 
 			<DataTable
 				columns={getColumnsRec({ onEdit: setEditingReceita })}
@@ -192,6 +195,6 @@ export default function Receitas() {
 					onClose={() => setEditingReceita(null)}
 				/>
 			)}
-		</div>
+		</Pagina>
 	);
 }

@@ -13,6 +13,7 @@ import { DataTable } from "~/components/desp-table";
 import { getColumns } from "~/components/columns-desp";
 import { DialogNovaDespesa } from "~/components/despesas/dialog-nova-despesa";
 import { DialogEditarDespesa } from "~/components/despesas/dialog-editar-despesa";
+import { CabecalhoPagina, Pagina } from "~/components/pagina";
 import type { Despesa } from "~/components/columns-desp";
 
 export async function loader() {
@@ -193,13 +194,10 @@ export default function Contas() {
 	const [editingConta, setEditingConta] = useState<Despesa | null>(null);
 
 	return (
-		<div className="container mx-auto space-y-6">
-			<div className="flex items-center justify-between">
-				<h1 className="text-2xl font-bold text-green-600">
-					Contas a pagar
-				</h1>
+		<Pagina>
+			<CabecalhoPagina titulo="Contas a pagar" descricao="Despesas ainda não pagas, por vencimento.">
 				<DialogNovaDespesa variant="contas_a_pagar" />
-			</div>
+			</CabecalhoPagina>
 			<DataTable
 				columns={getColumns({
 					variant: "contas_a_pagar",
@@ -219,6 +217,6 @@ export default function Contas() {
 					variant="contas_a_pagar"
 				/>
 			)}
-		</div>
+		</Pagina>
 	);
 }

@@ -1,4 +1,5 @@
 import { BarChart3, PieChart as PieChartIcon } from "lucide-react";
+import { CabecalhoPagina, Pagina } from "~/components/pagina";
 import { useMemo } from "react";
 import type { Route } from "./+types/folha";
 import { useLoaderData } from "react-router";
@@ -419,10 +420,8 @@ export default function Folha() {
 	}
 
 	return (
-		<div className='space-y-6'>
-			<h1 className='text-xl font-medium tracking-tight text-orange-500'>
-				Folha de Pagamento
-			</h1>
+		<Pagina>
+			<CabecalhoPagina titulo='Folha de pagamento' descricao='Fechamento do mês, salários por área e comparativo.' />
 
 			<FechamentoFolha
 				key={`${fechamento.periodo.ano}-${fechamento.periodo.mes}-${fechamento.tipo}`}
@@ -431,8 +430,8 @@ export default function Folha() {
 				hoje={hoje}
 			/>
 
-			<div className='mt-8 space-y-8'>
-				<div className='grid gap-8 lg:grid-cols-2'>
+			<div className='flex flex-col gap-4'>
+				<div className='grid gap-4 lg:grid-cols-2'>
 					<Card>
 						<CardHeader>
 							<div className='flex items-center gap-2'>
@@ -620,6 +619,6 @@ export default function Folha() {
 
 				<CardDiferencasSalarios folhas={folhas} />
 			</div>
-		</div>
+		</Pagina>
 	);
 }

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { CabecalhoPagina, Pagina } from "~/components/pagina";
 import {
 	Link,
 	useActionData,
@@ -13,7 +14,6 @@ import {
 import type { Route } from "./+types/ponto";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import {
 	Combobox,
@@ -188,27 +188,21 @@ export default function Ponto() {
 	}, [pontosFiltrados]);
 
 	return (
-		<div className='space-y-6'>
-			<Card className='max-w-lg'>
-				<CardHeader className='pb-2 text-base font-medium text-orange-500'>
-					<CardTitle>Importar ponto</CardTitle>
-				</CardHeader>
-				<CardContent className='flex flex-col gap-3'>
-					<form
-						method='post'
-						encType='multipart/form-data'
-						className='flex flex-col gap-2 sm:flex-row sm:items-center'>
-						<Input
-							type='file'
-							name='arquivoPonto'
-							accept='.txt,text/plain'
-							required
-							className='sm:flex-1'
-						/>
-						<Button type='submit' size='sm' disabled={enviando}>
-							{enviando ? "Enviando arquivo..." : "Enviar arquivo TXT"}
-						</Button>
-					</form>
+		<Pagina>
+			<CabecalhoPagina titulo='Ponto' descricao='Marcações do relógio de ponto. Importe o arquivo TXT do relógio.'>
+				<form method='post' encType='multipart/form-data' className='flex items-center gap-2'>
+					<Input
+						type='file'
+						name='arquivoPonto'
+						accept='.txt,text/plain'
+						required
+						className='w-64 bg-background'
+					/>
+					<Button type='submit' size='sm' disabled={enviando}>
+						{enviando ? "Enviando..." : "Importar TXT"}
+					</Button>
+				</form>
+			</CabecalhoPagina>
 
 					{actionData?.error && (
 						<Alert variant='destructive'>
@@ -227,18 +221,12 @@ export default function Ponto() {
 							</AlertDescription>
 						</Alert>
 					)}
-				</CardContent>
-			</Card>
 
-			<div className='space-y-3'>
+			<div className='flex flex-col gap-3'>
 				<div className='flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between'>
-					<div className='rounded-lg border bg-stone-50 px-4 py-2'>
-						<p className='text-xs font-medium text-stone-500'>
-							Total de horas no mês
-						</p>
-						<p className='text-lg font-semibold text-orange-600'>
-							{totalHorasMesAtual}
-						</p>
+					<div className='rounded-xl border bg-card px-4 py-3 shadow-xs'>
+						<p className='text-xs text-muted-foreground'>Total de horas no mês</p>
+						<p className='text-lg font-semibold tabular-nums'>{totalHorasMesAtual}</p>
 					</div>
 
 					<div className='flex w-full max-w-2xl flex-col gap-2'>
@@ -337,6 +325,6 @@ export default function Ponto() {
 					filterColumn=''
 				/>
 			</div>
-		</div>
+		</Pagina>
 	);
 }

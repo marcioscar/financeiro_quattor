@@ -1,4 +1,5 @@
 import { Check, Copy, Pencil } from "lucide-react";
+import { CabecalhoPagina, Pagina } from "~/components/pagina";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFetcher, useLoaderData } from "react-router";
 import type { Route } from "./+types/treinos";
@@ -386,8 +387,8 @@ export default function Treinos() {
 		fetcher.state === "idle" && fetcher.data?.success && !grupo && salvoMsg;
 
 	return (
-		<div className='container mx-auto space-y-6 py-6'>
-			<h1 className='text-2xl font-bold text-orange-500'>Banco de Treinos</h1>
+		<Pagina>
+			<CabecalhoPagina titulo='Banco de treinos' descricao='Cadastro e consulta dos treinos por grupo.' />
 
 			<Card ref={formRef} className='scroll-mt-4'>
 				<CardHeader>
@@ -567,6 +568,6 @@ export default function Treinos() {
 					onClose={() => setEditingTreino(null)}
 				/>
 			)}
-		</div>
+		</Pagina>
 	);
 }

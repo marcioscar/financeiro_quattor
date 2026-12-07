@@ -1,4 +1,5 @@
 import { Fragment, useState } from "react";
+import { CabecalhoPagina, Pagina } from "~/components/pagina";
 import { AlertTriangle, CircleCheck, ChevronDown, ChevronRight } from "lucide-react";
 import { useFetcher, useSearchParams } from "react-router";
 import type { Route } from "./+types/conciliacao";
@@ -112,9 +113,20 @@ export default function Conciliacao({ loaderData }: Route.ComponentProps) {
 	const erro = fetcherTodos.data?.erro || fetcherSync.data?.erro;
 
 	return (
-		<div className='container mx-auto flex flex-col gap-4'>
-			<div className='flex flex-wrap items-center gap-4'>
-				<h1 className='text-2xl font-bold'>Conciliação dos cartões (Stone)</h1>
+		<Pagina>
+			<CabecalhoPagina
+				titulo='Conciliação dos cartões'
+				descricao={
+					<>
+						Depósitos da Stone no banco, dia a dia. Arquivos baixados até:{" "}
+						{status.temChave
+							? status.maquinas
+									.map((m) => `${m.apelido} ${m.ultimoDia ? rotuloDia(m.ultimoDia) : "nenhum"}`)
+									.join(" · ")
+							: "sem STONE_KEY no servidor"}
+						.
+					</>
+				}>
 				<Select
 					value={String(dias)}
 					onValueChange={(v) => {
@@ -123,7 +135,7 @@ export default function Conciliacao({ loaderData }: Route.ComponentProps) {
 						else params.set("dias", v);
 						setSearchParams(params);
 					}}>
-					<SelectTrigger className='w-[150px]'>
+					<SelectTrigger className='w-[160px] bg-background'>
 						<SelectValue />
 					</SelectTrigger>
 					<SelectContent>
@@ -154,27 +166,21 @@ export default function Conciliacao({ loaderData }: Route.ComponentProps) {
 						</Button>
 					</fetcherSync.Form>
 				) : null}
-			</div>
+			</CabecalhoPagina>
 
-			<p className='text-sm text-muted-foreground'>
-				Cada linha é um depósito da Stone no banco, igual à linha "RECEBIMENTO STONE" do extrato, no dia em que
-				o banco credita (o que a Stone deposita em fim de semana ou feriado do DF cai no dia útil seguinte).
-				Confirmar o dia lança uma receita de Débito ou Crédito por depósito. A partir de{" "}
-				{rotuloDia(INICIO_CONCILIACAO)} os cartões entram só por aqui. Arquivos baixados até:{" "}
-				{status.temChave
-					? status.maquinas
-							.map((m) => `${m.apelido} ${m.ultimoDia ? rotuloDia(m.ultimoDia) : "nenhum"}`)
-							.join(" · ")
-					: "sem STONE_KEY no servidor"}
-				.
+			<p className='text-xs text-muted-foreground'>
+				Cada linha é um depósito, igual à linha "RECEBIMENTO STONE" do extrato, no dia em que o banco credita (o
+				que a Stone deposita em fim de semana ou feriado do DF cai no dia útil seguinte). Confirmar o dia lança
+				uma receita de Débito ou Crédito por depósito. A partir de {rotuloDia(INICIO_CONCILIACAO)} os cartões
+				entram só por aqui.
 			</p>
 			{erro ? <p className='text-sm text-red-600'>{erro}</p> : null}
 
 			<Conferencia conferencia={conferencia} />
 
-			<div className='rounded-md border'>
+			<div className='overflow-hidden rounded-lg border bg-card shadow-xs'>
 				<Table>
-					<TableHeader>
+					<TableHeader className='bg-muted'>
 						<TableRow>
 							<TableHead>Dia</TableHead>
 							<TableHead>Máquina</TableHead>
@@ -243,7 +249,7 @@ export default function Conciliacao({ loaderData }: Route.ComponentProps) {
 					</TableBody>
 				</Table>
 			</div>
-		</div>
+		</Pagina>
 	);
 }
 

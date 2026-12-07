@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link, useLoaderData, useSearchParams } from "react-router";
 import type { Route } from "./+types/home";
 import { contarCancelamentosNoMes } from "~/models/cancelamentos.server";
@@ -11,7 +11,16 @@ import {
 	getVencimentosDoDia,
 } from "~/models/despesas.server";
 import { getFaturamentoDoMes } from "~/models/receitas.server";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
+import {
+	Card,
+	CardAction,
+	CardContent,
+	CardDescription,
+	CardFooter,
+	CardHeader,
+	CardTitle,
+} from "~/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { Badge } from "~/components/ui/badge";
 import {
 	Select,
@@ -20,24 +29,19 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "~/components/ui/select";
+import { Barcode, CircleCheck, DollarSign, PiggyBank, Receipt, Users } from "lucide-react";
+import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import {
-	AlertCircle,
-	ArrowDownRight,
-	ArrowUpRight,
-	Barcode,
-	CalendarClock,
-	CircleCheck,
-	DollarSign,
-	HandCoins,
-	PiggyBank,
-	Receipt,
-	Scale,
-	Ticket,
-	UserMinus,
-	Users,
-	type LucideIcon,
-} from "lucide-react";
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+	CabecalhoPagina,
+	FaixaIndicadores,
+	formatPct,
+	GradeKpis,
+	Kpi,
+	LinhaVariacao,
+	MiniKpi,
+	Pagina,
+	variacao,
+} from "~/components/pagina";
 import type { ChartConfig } from "~/components/ui/chart";
 import {
 	ChartContainer,
@@ -97,8 +101,8 @@ export async function loader({ request }: Route.LoaderArgs) {
 
 	const dataReferencia = new Date(ano, mes - 1, 1);
 
-	// Dados para gráfico: últimos 6 meses (incluindo o mês selecionado)
-	const quantidadeMeses = 6;
+	// Dados para gráfico: últimos 12 meses (incluindo o mês selecionado)
+	const quantidadeMeses = 12;
 	const mesesChart: { mes: number; ano: number; mesLabel: string }[] = [];
 	for (let i = quantidadeMeses - 1; i >= 0; i--) {
 		const d = new Date(ano, mes - 1 - i, 1);
@@ -193,89 +197,11 @@ const formatBRLCurto = (v: number) =>
 		maximumFractionDigits: 1,
 	}).format(v);
 
-const formatPct = (v: number, casas = 1) =>
-	`${v.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas })}%`;
-
-type Tom = "emerald" | "rose" | "sky" | "violet" | "amber" | "slate";
-
-const TONS: Record<Tom, string> = {
-	emerald: "bg-emerald-50 text-emerald-600 ring-emerald-100 dark:bg-emerald-950/40 dark:ring-emerald-900",
-	rose: "bg-rose-50 text-rose-600 ring-rose-100 dark:bg-rose-950/40 dark:ring-rose-900",
-	sky: "bg-sky-50 text-sky-600 ring-sky-100 dark:bg-sky-950/40 dark:ring-sky-900",
-	violet: "bg-violet-50 text-violet-600 ring-violet-100 dark:bg-violet-950/40 dark:ring-violet-900",
-	amber: "bg-amber-50 text-amber-600 ring-amber-100 dark:bg-amber-950/40 dark:ring-amber-900",
-	slate: "bg-slate-100 text-slate-600 ring-slate-200 dark:bg-slate-800/60 dark:ring-slate-700",
-};
-
-/** Variação contra o mês anterior. `bomQuandoSobe` false para despesas. */
-function Variacao({ atual, anterior, bomQuandoSobe = true }: { atual: number; anterior: number; bomQuandoSobe?: boolean }) {
-	if (!anterior) return null;
-	const pct = ((atual - anterior) / Math.abs(anterior)) * 100;
-	if (!Number.isFinite(pct)) return null;
-	const sobe = pct >= 0;
-	const bom = sobe === bomQuandoSobe;
-	const Seta = sobe ? ArrowUpRight : ArrowDownRight;
-	return (
-		<span
-			className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-medium ${
-				bom
-					? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
-					: "bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300"
-			}`}>
-			<Seta className='size-3' />
-			{formatPct(Math.abs(pct))}
-		</span>
-	);
-}
-
-function Kpi({
-	titulo,
-	icone: Icone,
-	tom,
-	valor,
-	valorClasse,
-	rodape,
-	erro,
-	destaque,
-}: {
-	titulo: string;
-	icone: LucideIcon;
-	tom: Tom;
-	valor: React.ReactNode;
-	valorClasse?: string;
-	rodape?: React.ReactNode;
-	erro?: string;
-	destaque?: boolean;
-}) {
-	return (
-		<Card className={`gap-0 py-0 shadow-xs transition-shadow hover:shadow-md ${destaque ? "" : "bg-card/60"}`}>
-			<CardContent className={destaque ? "p-5" : "p-4"}>
-				<div className='flex items-start justify-between gap-3'>
-					<p className='text-sm font-medium text-muted-foreground'>{titulo}</p>
-					<span className={`grid size-9 shrink-0 place-items-center rounded-lg ring-1 ${TONS[tom]}`}>
-						<Icone className='size-[18px]' />
-					</span>
-				</div>
-				{erro ? (
-					<p className='mt-2 flex items-start gap-1.5 text-sm text-amber-700 dark:text-amber-300'>
-						<AlertCircle className='mt-0.5 size-4 shrink-0' />
-						{erro}
-					</p>
-				) : (
-					<>
-						<p
-							className={`mt-1 font-semibold tracking-tight tabular-nums ${destaque ? "text-[1.7rem]" : "text-2xl"} ${valorClasse ?? ""}`}>
-							{valor}
-						</p>
-						{rodape ? (
-							<div className='mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground'>{rodape}</div>
-						) : null}
-					</>
-				)}
-			</CardContent>
-		</Card>
-	);
-}
+const PERIODOS_GRAFICO = [
+	{ valor: 12, rotulo: "12 meses" },
+	{ valor: 6, rotulo: "6 meses" },
+	{ valor: 3, rotulo: "3 meses" },
+] as const;
 
 export default function Home() {
 	const [searchParams, setSearchParams] = useSearchParams();
@@ -311,26 +237,21 @@ export default function Home() {
 	const pontoEquilibrio = ticketMedio > 0 ? Math.ceil(fixasBase / ticketMedio) : 0;
 	const evasao = totalAlunosAtivos > 0 ? (totalCancelamentos / totalAlunosAtivos) * 100 : 0;
 	const nomeMesAnterior = anterior?.mesLabel.split("/")[0].toLowerCase();
-	const parcial = (
-		<span>
-			parcial · dia {diaDoMes} de {diasNoMes}
-		</span>
-	);
-	const comparar = (atual: number, ant: number, bomQuandoSobe = true) =>
-		mesCorrente ? (
-			parcial
-		) : anterior ? (
-			<>
-				<Variacao atual={atual} anterior={ant} bomQuandoSobe={bomQuandoSobe} />
-				<span>vs. {nomeMesAnterior}</span>
-			</>
-		) : null;
+	const nomeMes = MESES[mes - 1].toLowerCase();
+
+	const pctFaturamento = mesCorrente ? null : variacao(faturamentoMes, anterior?.receitas ?? 0);
+	const pctDespesas = mesCorrente ? null : variacao(despesasTotaisMes, anterior?.despesas ?? 0);
+	const pctLucro = mesCorrente ? null : variacao(lucroLiquido, lucroAnterior);
+	// Mini-gráficos: 12 meses, sem o mês em andamento (parcial puxaria a linha para baixo).
+	const historico = mesCorrente ? evolucaoFinanceira.slice(0, -1) : evolucaoFinanceira;
 
 	const chartConfig = {
 		// Azul x laranja (validados para daltonismo; verde/vermelho ficam para "bom/ruim").
 		receitas: { label: "Receitas", theme: { light: "#257de0", dark: "#338ced" } },
 		despesas: { label: "Despesas", theme: { light: "#f47230", dark: "#e76624" } },
 	} satisfies ChartConfig;
+	const [periodo, setPeriodo] = useState<number>(12);
+	const dadosGrafico = evolucaoFinanceira.slice(-periodo);
 
 	const composicao = useMemo(() => {
 		const total = composicaoDespesas.reduce((s, x) => s + x.valor, 0);
@@ -355,16 +276,10 @@ export default function Home() {
 	}
 
 	return (
-		<div className='mx-auto flex max-w-7xl flex-col gap-6'>
-			<div className='flex flex-wrap items-end justify-between gap-4'>
-				<div>
-					<h1 className='text-2xl font-semibold tracking-tight'>Painel</h1>
-					<p className='text-sm text-muted-foreground'>
-						Resultado de {MESES[mes - 1].toLowerCase()} de {ano}
-						{mesCorrente ? " · mês em andamento" : ""}
-					</p>
-				</div>
-				<div className='flex items-center gap-2'>
+		<Pagina>
+			<CabecalhoPagina
+				titulo='Painel'
+				descricao={`Resultado de ${nomeMes} de ${ano}${mesCorrente ? " · mês em andamento" : ""}`}>
 					<Select value={String(mes)} onValueChange={(v) => mudarPeriodo("mes", v)}>
 						<SelectTrigger className='w-[140px] bg-background'>
 							<SelectValue placeholder='Mês' />
@@ -389,131 +304,145 @@ export default function Home() {
 							))}
 						</SelectContent>
 					</Select>
-				</div>
-			</div>
+			</CabecalhoPagina>
 
-			<div className='grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4'>
+			<GradeKpis>
 				<Kpi
-					destaque
 					titulo='Faturamento'
 					icone={DollarSign}
-					tom='emerald'
+					tom='azul'
 					valor={formatBRL(faturamentoMes)}
-					rodape={comparar(faturamentoMes, anterior?.receitas ?? 0)}
+					linha={
+						mesCorrente ? (
+							<span>parcial · dia {diaDoMes} de {diasNoMes}</span>
+						) : (
+							<LinhaVariacao pct={pctFaturamento} contra={nomeMesAnterior ?? ""} />
+						)
+					}
+					historico={historico.map((m) => m.receitas)}
 				/>
 				<Kpi
-					destaque
 					titulo='Despesas'
 					icone={Receipt}
-					tom='rose'
+					tom='laranja'
 					valor={formatBRL(despesasTotaisMes)}
-					rodape={comparar(despesasTotaisMes, anterior?.despesas ?? 0, false)}
+					linha={
+						mesCorrente ? (
+							<span>lançadas para {nomeMes}</span>
+						) : (
+							<LinhaVariacao pct={pctDespesas} contra={nomeMesAnterior ?? ""} bomQuandoSobe={false} />
+						)
+					}
+					historico={historico.map((m) => m.despesas)}
 				/>
 				<Kpi
-					destaque
 					titulo='Lucro líquido'
 					icone={PiggyBank}
-					tom={lucroLiquido >= 0 ? "sky" : "rose"}
+					tom={lucroLiquido >= 0 ? "verde" : "vermelho"}
 					valor={formatBRL(lucroLiquido)}
-					valorClasse={lucroLiquido >= 0 ? "text-emerald-700 dark:text-emerald-400" : "text-rose-600"}
-					rodape={
-						<>
-							<span className='font-medium text-foreground'>
-								{faturamentoMes > 0 ? `margem ${formatPct(margemLucro)}` : "sem faturamento"}
-							</span>
-							{!mesCorrente && anterior ? (
-								<>
-									<span>·</span>
-									<Variacao atual={lucroLiquido} anterior={lucroAnterior} />
-								</>
-							) : null}
-						</>
+					valorClasse={lucroLiquido < 0 ? "text-rose-600" : ""}
+					linha={
+						mesCorrente ? (
+							<span>parcial · a folha sai no início do mês</span>
+						) : (
+							<>
+								<LinhaVariacao pct={pctLucro} contra={nomeMesAnterior ?? ""} />
+								{faturamentoMes > 0 ? <span>· margem {formatPct(margemLucro)}</span> : null}
+							</>
+						)
 					}
+					historico={historico.map((m) => m.receitas - m.despesas)}
 				/>
 				<Kpi
-					destaque
 					titulo='Alunos ativos'
 					icone={Users}
-					tom='violet'
+					tom='violeta'
 					erro={erroAlunos}
 					valor={totalAlunosAtivos.toLocaleString("pt-BR")}
-					rodape={<span>plano vigente hoje, pelo recepcao</span>}
+					linha={<span>com plano vigente hoje</span>}
 				/>
-			</div>
+			</GradeKpis>
 
-			<div className='grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4'>
-				<Kpi
-					titulo='Ticket médio'
-					icone={Ticket}
-					tom='slate'
-					erro={erroAlunos}
-					valor={ticketMedio > 0 ? formatBRL(ticketMedio) : "—"}
-					rodape={
-						<span>
-							faturamento{usarAnterior ? ` de ${nomeMesAnterior}` : ""} ÷ alunos ativos
-						</span>
-					}
-				/>
-				<Kpi
-					titulo='Ponto de equilíbrio'
-					icone={Scale}
-					tom='slate'
-					erro={erroAlunos}
-					valor={pontoEquilibrio > 0 ? `${pontoEquilibrio.toLocaleString("pt-BR")} alunos` : "—"}
-					rodape={
-						pontoEquilibrio > 0 ? (
-							totalAlunosAtivos >= pontoEquilibrio ? (
-								<span className='text-emerald-700 dark:text-emerald-400'>
-									{(totalAlunosAtivos - pontoEquilibrio).toLocaleString("pt-BR")} acima · fixas{" "}
-									{formatBRLCurto(fixasBase)}
-								</span>
-							) : (
-								<span className='text-rose-600'>
-									faltam {(pontoEquilibrio - totalAlunosAtivos).toLocaleString("pt-BR")} · fixas{" "}
-									{formatBRLCurto(fixasBase)}
-								</span>
-							)
-						) : null
-					}
-				/>
-				<Kpi
-					titulo='Evasão no mês'
-					icone={UserMinus}
-					tom='slate'
-					erro={erroCancelamentos}
-					valor={totalAlunosAtivos > 0 ? formatPct(evasao, 2) : "—"}
-					rodape={
-						<span>
-							{totalCancelamentos} {totalCancelamentos === 1 ? "cancelamento" : "cancelamentos"}
-						</span>
-					}
-				/>
-				<Kpi
-					titulo='Em aberto no mês'
-					icone={HandCoins}
-					tom='slate'
-					valor={formatBRL(emAbertoMes.total)}
-					rodape={
-						<Link to='/contas' className='underline-offset-4 hover:underline'>
-							{emAbertoMes.quantidade} {emAbertoMes.quantidade === 1 ? "conta a pagar" : "contas a pagar"}
-						</Link>
-					}
-				/>
-			</div>
+			<FaixaIndicadores>
+					<MiniKpi
+						titulo='Ticket médio'
+						erro={erroAlunos}
+						valor={ticketMedio > 0 ? formatBRL(ticketMedio) : "—"}
+						nota={`faturamento${usarAnterior ? ` de ${nomeMesAnterior}` : ""} ÷ alunos`}
+					/>
+					<MiniKpi
+						titulo='Ponto de equilíbrio'
+						erro={erroAlunos}
+						valor={pontoEquilibrio > 0 ? `${pontoEquilibrio.toLocaleString("pt-BR")} alunos` : "—"}
+						nota={
+							pontoEquilibrio > 0 ? (
+								totalAlunosAtivos >= pontoEquilibrio ? (
+									<span className='text-emerald-600 dark:text-emerald-400'>
+										{(totalAlunosAtivos - pontoEquilibrio).toLocaleString("pt-BR")} acima
+									</span>
+								) : (
+									<span className='text-rose-600'>
+										faltam {(pontoEquilibrio - totalAlunosAtivos).toLocaleString("pt-BR")}
+									</span>
+								)
+							) : null
+						}
+					/>
+					<MiniKpi
+						titulo='Evasão no mês'
+						erro={erroCancelamentos}
+						valor={totalAlunosAtivos > 0 ? formatPct(evasao, 2) : "—"}
+						nota={`${totalCancelamentos} ${totalCancelamentos === 1 ? "cancelamento" : "cancelamentos"}`}
+					/>
+					<MiniKpi
+						titulo='Em aberto no mês'
+						valor={formatBRL(emAbertoMes.total)}
+						nota={
+							<Link to='/contas' className='underline-offset-4 hover:underline'>
+								{emAbertoMes.quantidade} {emAbertoMes.quantidade === 1 ? "conta a pagar" : "contas a pagar"}
+							</Link>
+						}
+					/>
+			</FaixaIndicadores>
 
-			<VencimentosCard vencimentos={vencimentos} />
-
-			<div className='grid grid-cols-1 gap-4 lg:grid-cols-5'>
-				<Card className='shadow-xs lg:col-span-3'>
+			<div className='grid grid-cols-1 gap-4 lg:grid-cols-3'>
+				<Card className='@container/card shadow-xs lg:col-span-2'>
 					<CardHeader>
-						<CardTitle className='text-base'>Receitas x despesas</CardTitle>
-						<CardDescription>Últimos 6 meses</CardDescription>
+						<CardTitle>Receitas x despesas</CardTitle>
+						<CardDescription>Total por mês, últimos {periodo} meses</CardDescription>
+						<CardAction>
+							<div className='inline-flex rounded-md border p-0.5'>
+								{PERIODOS_GRAFICO.map((p) => (
+									<button
+										key={p.valor}
+										type='button'
+										onClick={() => setPeriodo(p.valor)}
+										className={`rounded-sm px-2.5 py-1 text-sm transition-colors ${
+											periodo === p.valor
+												? "bg-accent font-medium text-accent-foreground"
+												: "text-muted-foreground hover:text-foreground"
+										}`}>
+										{p.rotulo}
+									</button>
+								))}
+							</div>
+						</CardAction>
 					</CardHeader>
-					<CardContent>
-						<ChartContainer config={chartConfig} className='h-[280px] w-full'>
-							<BarChart data={evolucaoFinanceira} barGap={2} barCategoryGap='28%'>
-								<CartesianGrid vertical={false} strokeOpacity={0.35} />
-								<XAxis dataKey='mesLabel' tickLine={false} axisLine={false} tickMargin={8} />
+					<CardContent className='px-2 pt-4 sm:px-6 sm:pt-6'>
+						<ChartContainer config={chartConfig} className='aspect-auto h-[300px] w-full'>
+							<AreaChart data={dadosGrafico}>
+								<defs>
+									<linearGradient id='fillReceitas' x1='0' y1='0' x2='0' y2='1'>
+										<stop offset='5%' stopColor='var(--color-receitas)' stopOpacity={0.5} />
+										<stop offset='95%' stopColor='var(--color-receitas)' stopOpacity={0.05} />
+									</linearGradient>
+									<linearGradient id='fillDespesas' x1='0' y1='0' x2='0' y2='1'>
+										<stop offset='5%' stopColor='var(--color-despesas)' stopOpacity={0.5} />
+										<stop offset='95%' stopColor='var(--color-despesas)' stopOpacity={0.05} />
+									</linearGradient>
+								</defs>
+								<CartesianGrid vertical={false} />
+								<XAxis dataKey='mesLabel' tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
 								<YAxis
 									tickLine={false}
 									axisLine={false}
@@ -522,30 +451,50 @@ export default function Home() {
 									tickFormatter={(v) => formatBRLCurto(v as number)}
 								/>
 								<ChartTooltip
-									cursor={{ fillOpacity: 0.4 }}
-									content={<ChartTooltipContent formatter={(value, name) => (
-										<div className='flex w-full items-center justify-between gap-4'>
-											<span className='text-muted-foreground'>
-												{chartConfig[name as keyof typeof chartConfig]?.label ?? name}
-											</span>
-											<span className='font-mono font-medium tabular-nums'>{formatBRL(value as number)}</span>
-										</div>
-									)} />}
+									cursor={false}
+									content={
+										<ChartTooltipContent
+											indicator='dot'
+											formatter={(value, name) => (
+												<div className='flex w-full items-center justify-between gap-4'>
+													<span className='text-muted-foreground'>
+														{chartConfig[name as keyof typeof chartConfig]?.label ?? name}
+													</span>
+													<span className='font-mono font-medium tabular-nums'>
+														{formatBRL(value as number)}
+													</span>
+												</div>
+											)}
+										/>
+									}
 								/>
-								<Bar dataKey='receitas' fill='var(--color-receitas)' radius={[4, 4, 0, 0]} maxBarSize={36} />
-								<Bar dataKey='despesas' fill='var(--color-despesas)' radius={[4, 4, 0, 0]} maxBarSize={36} />
+								<Area
+									dataKey='despesas'
+									type='monotone'
+									fill='url(#fillDespesas)'
+									stroke='var(--color-despesas)'
+									strokeWidth={2}
+								/>
+								<Area
+									dataKey='receitas'
+									type='monotone'
+									fill='url(#fillReceitas)'
+									stroke='var(--color-receitas)'
+									strokeWidth={2}
+								/>
 								<ChartLegend content={<ChartLegendContent />} />
-							</BarChart>
+							</AreaChart>
 						</ChartContainer>
 					</CardContent>
 				</Card>
 
-				<Card className='shadow-xs lg:col-span-2'>
+				<Card className='shadow-xs'>
 					<CardHeader>
-						<CardTitle className='text-base'>Para onde foi o dinheiro</CardTitle>
-						<CardDescription>
-							Despesas de {MESES[mes - 1].toLowerCase()} por categoria · {formatBRL(composicao.total)}
-						</CardDescription>
+						<CardTitle>Para onde foi o dinheiro</CardTitle>
+						<CardDescription>Despesas de {nomeMes} por categoria</CardDescription>
+						<CardAction>
+							<Badge variant='outline'>{formatBRL(composicao.total)}</Badge>
+						</CardAction>
 					</CardHeader>
 					<CardContent>
 						{composicao.linhas.length ? (
@@ -574,7 +523,9 @@ export default function Home() {
 					</CardContent>
 				</Card>
 			</div>
-		</div>
+
+			<VencimentosCard vencimentos={vencimentos} />
+		</Pagina>
 	);
 }
 
@@ -586,65 +537,91 @@ function VencimentosCard({
 	const { de, ate, itens, total } = vencimentos;
 	const periodo = de === ate ? "hoje" : `de ${formatarDiaVencimento(de)} a ${formatarDiaVencimento(ate)}`;
 
-	if (itens.length === 0) {
-		return (
-			<div className='flex items-center gap-3 rounded-xl border bg-card/60 px-4 py-3 text-sm shadow-xs'>
-				<CircleCheck className='size-5 text-emerald-600' />
-				<span>
-					Nenhum título vencendo {periodo}.{" "}
-					<Link to='/contas' className='text-muted-foreground underline-offset-4 hover:underline'>
-						Ver contas a pagar
-					</Link>
-				</span>
-			</div>
-		);
-	}
-
 	return (
-		<Card className='gap-0 overflow-hidden border-amber-300/70 py-0 shadow-xs dark:border-amber-800'>
-			<div className='flex flex-wrap items-center gap-3 border-b border-amber-200/70 bg-amber-50 px-4 py-3 dark:border-amber-900 dark:bg-amber-950/30'>
-				<span className='grid size-9 place-items-center rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300'>
-					<CalendarClock className='size-[18px]' />
-				</span>
-				<div className='min-w-0 flex-1'>
-					<p className='text-sm font-medium'>Vencimentos {periodo}</p>
-					<p className='text-xs text-muted-foreground'>
-						{itens.length} {itens.length === 1 ? "título" : "títulos"} ·{" "}
+		<Card className='shadow-xs'>
+			<CardHeader>
+				<CardTitle>Vencimentos {periodo}</CardTitle>
+				<CardDescription>
+					{itens.length
+						? `${itens.length} ${itens.length === 1 ? "título" : "títulos"} a pagar`
+						: `Nenhum título vencendo ${periodo}`}
+				</CardDescription>
+				<CardAction>
+					{itens.length ? (
+						<Badge variant='outline' className='text-sm font-semibold tabular-nums'>
+							{formatBRL(total)}
+						</Badge>
+					) : (
+						<Badge variant='outline'>
+							<CircleCheck className='text-emerald-600' /> em dia
+						</Badge>
+					)}
+				</CardAction>
+			</CardHeader>
+			<CardContent>
+				{itens.length ? (
+					<div className='overflow-hidden rounded-lg border'>
+						<Table>
+							<TableHeader className='bg-muted'>
+								<TableRow>
+									{de !== ate ? <TableHead className='w-20'>Dia</TableHead> : null}
+									<TableHead>Descrição</TableHead>
+									<TableHead>Conta</TableHead>
+									<TableHead className='text-right'>Valor</TableHead>
+									<TableHead className='w-10' />
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{itens.map((item) => (
+									<TableRow key={item.id}>
+										{de !== ate ? (
+											<TableCell className='text-muted-foreground'>
+												{item.data ? formatarDiaVencimento(item.data) : "—"}
+											</TableCell>
+										) : null}
+										<TableCell className='max-w-[220px] truncate font-medium'>
+											{item.descricao || item.conta || "—"}
+										</TableCell>
+										<TableCell>
+											{item.conta ? (
+												<Badge variant='outline' className='px-1.5 text-muted-foreground'>
+													{item.conta}
+												</Badge>
+											) : null}
+										</TableCell>
+										<TableCell className='text-right tabular-nums'>{formatBRL(item.valor)}</TableCell>
+										<TableCell>
+											{item.boleto && /^https?:\/\//.test(item.boleto) ? (
+												<a
+													href={item.boleto}
+													target='_blank'
+													rel='noopener noreferrer'
+													title='Ver boleto'
+													className='inline-flex rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground'>
+													<Barcode className='size-4' />
+												</a>
+											) : null}
+										</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					</div>
+				) : (
+					<p className='text-sm text-muted-foreground'>
 						<Link to='/contas' className='underline-offset-4 hover:underline'>
-							abrir contas a pagar
+							Ver contas a pagar
 						</Link>
 					</p>
-				</div>
-				<span className='text-xl font-semibold tracking-tight tabular-nums'>{formatBRL(total)}</span>
-			</div>
-			<ul className='divide-y text-sm'>
-				{itens.map((item) => (
-					<li key={item.id} className='flex items-center gap-3 px-4 py-2.5 hover:bg-muted/40'>
-						{de !== ate && item.data ? (
-							<Badge variant='outline' className='w-[4.5rem] shrink-0 justify-center font-normal'>
-								{formatarDiaVencimento(item.data)}
-							</Badge>
-						) : null}
-						<span className='min-w-0 flex-1 truncate'>
-							<span className='font-medium'>{item.descricao || item.conta || "—"}</span>
-							{item.descricao && item.conta ? (
-								<span className='text-muted-foreground'> · {item.conta}</span>
-							) : null}
-						</span>
-						{item.boleto && /^https?:\/\//.test(item.boleto) ? (
-							<a
-								href={item.boleto}
-								target='_blank'
-								rel='noopener noreferrer'
-								title='Ver boleto'
-								className='rounded-md p-1 text-orange-500 hover:bg-orange-50 hover:text-orange-600'>
-								<Barcode className='size-4' />
-							</a>
-						) : null}
-						<span className='w-28 shrink-0 text-right font-medium tabular-nums'>{formatBRL(item.valor)}</span>
-					</li>
-				))}
-			</ul>
+				)}
+			</CardContent>
+			{itens.length ? (
+				<CardFooter className='text-sm'>
+					<Link to='/contas' className='text-muted-foreground underline-offset-4 hover:underline'>
+						Abrir contas a pagar
+					</Link>
+				</CardFooter>
+			) : null}
 		</Card>
 	);
 }

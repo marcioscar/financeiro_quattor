@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { CabecalhoPagina, Pagina } from "~/components/pagina";
 import { useLoaderData } from "react-router";
 import { Checkbox } from "~/components/ui/checkbox";
 import type { Route } from "./+types/cancelamentos";
@@ -78,12 +79,8 @@ export default function Cancelamentos() {
 	}, [cancelamentos, showPendentes, showCancelados]);
 
 	return (
-		<div className="container mx-auto space-y-6">
-			<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-				<h1 className="text-2xl font-bold text-orange-500">
-					Cancelamentos
-				</h1>
-			</div>
+		<Pagina>
+			<CabecalhoPagina titulo="Cancelamentos" descricao="Pedidos de cancelamento de plano." />
 			<DataTable
 				columns={getColumns({
 					onEdit: setEditingCancelamento,
@@ -119,6 +116,6 @@ export default function Cancelamentos() {
 					onClose={() => setEditingCancelamento(null)}
 				/>
 			)}
-		</div>
+		</Pagina>
 	);
 }
