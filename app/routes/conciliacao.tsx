@@ -417,7 +417,7 @@ function Conferencia({ conferencia }: { conferencia: ConferenciaCartao }) {
 						? `Cada venda de cartão da recepção tem a sua na maquininha (${vendas.batem + vendas.outroDia.length + vendas.codigoDiferente.length} vendas, casadas pelo código da Stone).`
 						: `${problemas} ${problemas === 1 ? "venda sem par" : "vendas sem par"} entre a recepção e a maquininha.`
 				}>
-				{problemas + vendas.outroDia.length + vendas.codigoDiferente.length ? (
+				{problemas ? (
 					<div className='flex flex-col gap-3 p-2 text-sm'>
 						<ListaVendas
 							titulo='Na recepção e não na maquininha'
@@ -434,16 +434,6 @@ function Conferencia({ conferencia }: { conferencia: ConferenciaCartao }) {
 							explicacao='Mesmo código da Stone, valores diferentes.'
 							pares={vendas.valorDiferente}
 							alerta
-						/>
-						<ListaPares
-							titulo='Código da Stone diferente'
-							explicacao='Mesmo valor e dia, mas o código lançado na recepção não é o da maquininha. Bate; vale corrigir o código na recepção.'
-							pares={vendas.codigoDiferente}
-						/>
-						<ListaPares
-							titulo='Lançada em outro dia'
-							explicacao='Mesma venda, passada num dia e lançada na recepção em outro. Bate.'
-							pares={vendas.outroDia}
 						/>
 					</div>
 				) : null}
