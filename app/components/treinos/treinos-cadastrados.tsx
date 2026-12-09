@@ -26,6 +26,7 @@ import {
 import type { BancoTreinoRow } from "~/components/treinos/columns-treinos";
 import { LAYOUTS_TREINO } from "~/components/treinos/layouts";
 import { GRUPOS, TREINOS_OPCOES } from "~/constants/treinos";
+import { proximasSemanas } from "~/lib/semana-iso";
 import { isVideoPlaceholder, videoSrc } from "~/lib/treinos-sugestoes";
 import { cn, toTitleCase } from "~/lib/utils";
 
@@ -122,6 +123,8 @@ export function TreinosCadastrados({
 	const [ciclo, setCiclo] = useState(cicloInicial);
 	const [treino, setTreino] = useState<string>(TREINOS_OPCOES[0]);
 	const fetcherSemana = useFetcher<{ error?: string; message?: string }>();
+	const semanas = useMemo(() => proximasSemanas(6), []);
+	const [semanaEscolhida, setSemanaEscolhida] = useState(semanas[0].valor);
 
 	useEffect(() => {
 		if (selecao.ciclo) setCiclo(selecao.ciclo);
@@ -224,10 +227,24 @@ export function TreinosCadastrados({
 
 					{cicloReal && doTreino.length > 0 && (
 						<div className='ml-auto flex gap-2'>
-							<fetcherSemana.Form method='post'>
+							<fetcherSemana.Form method='post' className='flex items-center gap-2'>
 								<input type='hidden' name='intent' value='cadastrarSemana' />
 								<input type='hidden' name='ciclo' value={ciclo} />
 								<input type='hidden' name='treino' value={treino} />
+								<input type='hidden' name='semana' value={semanaEscolhida} />
+								<Select value={semanaEscolhida} onValueChange={setSemanaEscolhida}>
+									<SelectTrigger size='sm' className='w-[250px] bg-background'>
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{semanas.map((s) => (
+											<SelectItem key={s.valor} value={s.valor}>
+												Semana {s.semana} · {s.periodo}
+												{s.atual ? " (atual)" : ""}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
 								<Button
 									type='submit'
 									size='sm'
@@ -235,7 +252,9 @@ export function TreinosCadastrados({
 									<CalendarPlus className='mr-1 size-4' />
 									{fetcherSemana.state !== "idle"
 										? "Cadastrando..."
-										: "Cadastrar na semana atual"}
+										: semanaEscolhida === semanas[0].valor
+											? "Cadastrar na semana atual"
+											: "Cadastrar nessa semana"}
 								</Button>
 							</fetcherSemana.Form>
 							<DropdownMenu>

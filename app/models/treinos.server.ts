@@ -1,4 +1,5 @@
 import { db } from "~/db.server";
+import { semanaIso } from "~/lib/semana-iso";
 import { toTitleCase } from "~/lib/utils";
 
 type ExercicioBancoTreino = {
@@ -17,17 +18,8 @@ type ExercicioTreinos = {
 };
 
 /** semana ISO 8601 de hoje e o ano ISO a que ela pertence */
-export function getSemanaAtual(hoje = new Date()): { semana: number; ano: number } {
-	const d = new Date(hoje);
-	d.setHours(0, 0, 0, 0);
-	const day = d.getDay() || 7;
-	// a quinta-feira da semana define o ano ISO (29/12 pode ser semana 1 do ano seguinte)
-	d.setDate(d.getDate() + 4 - day);
-	const yearStart = new Date(d.getFullYear(), 0, 1);
-	const semana = Math.ceil(
-		((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7,
-	);
-	return { semana, ano: d.getFullYear() };
+export function getSemanaAtual(hoje = new Date()) {
+	return semanaIso(hoje);
 }
 
 function converterParaExercicioTreinos(ex: ExercicioBancoTreino): ExercicioTreinos {
@@ -56,8 +48,9 @@ export async function cadastrarTreinosNaSemanaFromBanco(
 		grupo: string | null;
 		exercicios: ExercicioBancoTreino[];
 	}>,
+	dataDaSemana = new Date(),
 ) {
-	const { semana, ano } = getSemanaAtual();
+	const { semana, ano } = semanaIso(dataDaSemana);
 	const criados: string[] = [];
 	const atualizados: string[] = [];
 

@@ -11,6 +11,7 @@ import {
 	getBancoTreinosByCicloTreino,
 	updateBancoTreino,
 } from "~/models/banco_treino.server";
+import { lerDiaLocal, proximasSemanas } from "~/lib/semana-iso";
 import { cadastrarTreinosNaSemanaFromBanco } from "~/models/treinos.server";
 import {
 	CICLOS_OPCOES,
@@ -199,8 +200,15 @@ export async function action({ request }: Route.ActionArgs) {
 				return { error: "Nenhum treino encontrado para este ciclo e treino" };
 			}
 
+			const escolhida = lerDiaLocal(formData.get("semana"));
+			// um dia de folga: o servidor roda em UTC e vira a semana antes de Brasília
+			const limite = lerDiaLocal(proximasSemanas(1)[0].valor)!;
+			limite.setDate(limite.getDate() - 1);
+			if (escolhida && escolhida < limite) {
+				return { error: "Não dá para cadastrar numa semana que já passou" };
+			}
 			const { semana, ano, criados, atualizados } =
-				await cadastrarTreinosNaSemanaFromBanco(bancoTreinos);
+				await cadastrarTreinosNaSemanaFromBanco(bancoTreinos, escolhida ?? new Date());
 
 			const partes: string[] = [];
 			if (criados.length > 0) {
