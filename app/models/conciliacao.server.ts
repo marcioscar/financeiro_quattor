@@ -231,7 +231,12 @@ export type ConferenciaVendas = {
 	soRecepcao: VendaCartao[];
 	/** Passou na maquininha e não tem venda de cartão na recepção. */
 	soStone: VendaCartao[];
+	/** Vendas sem par que o usuário já explicou: fora do alerta. */
+	justificadas: VendaJustificada[];
 };
+
+export type LadoVenda = "stone" | "recepcao";
+export type VendaJustificada = { id: string; lado: LadoVenda; justificativa: string; venda: VendaCartao };
 
 export type ConferenciaCartao = {
 	naoPagas: ParcelaNaoPaga[];
@@ -360,6 +365,7 @@ async function conferirVendas(de: string, ate: string): Promise<ConferenciaVenda
 		valorDiferente: [],
 		soRecepcao: [],
 		soStone: [],
+		justificadas: [],
 	};
 
 	const restoRecepcao: VendaCartao[] = [];
@@ -392,9 +398,24 @@ async function conferirVendas(de: string, ate: string): Promise<ConferenciaVenda
 	}
 	r.soStone = restoStone.filter(noPeriodo);
 
+	// As explicadas pelo usuário saem do alerta.
+	const codigos = [...r.soStone, ...r.soRecepcao].flatMap((v) => (v.codigo ? [v.codigo] : []));
+	if (codigos.length) {
+		const salvas = await db.stone_vendas_justificadas.findMany({ where: { codigo: { in: codigos } } });
+		const separar = (lista: VendaCartao[], lado: LadoVenda) =>
+			lista.filter((v) => {
+				const j = salvas.find((s) => s.lado === lado && s.codigo === v.codigo);
+				if (j) r.justificadas.push({ id: j.id, lado, justificativa: j.justificativa, venda: v });
+				return !j;
+			});
+		r.soStone = separar(r.soStone, "stone");
+		r.soRecepcao = separar(r.soRecepcao, "recepcao");
+	}
+
 	const ordem = (a: VendaCartao, b: VendaCartao) => `${b.dia}${b.hora}`.localeCompare(`${a.dia}${a.hora}`);
 	r.soRecepcao.sort(ordem);
 	r.soStone.sort(ordem);
+	r.justificadas.sort((a, b) => ordem(a.venda, b.venda));
 	for (const l of [r.outroDia, r.codigoDiferente, r.valorDiferente]) l.sort((a, b) => ordem(a.stone, b.stone));
 	return r;
 }
@@ -441,6 +462,25 @@ export async function getConferenciaCartao(
 	const vendas =
 		ate && ate >= de
 			? await conferirVendas(de, ate)
-			: { batem: 0, outroDia: [], codigoDiferente: [], valorDiferente: [], soRecepcao: [], soStone: [] };
+			: { batem: 0, outroDia: [], codigoDiferente: [], valorDiferente: [], soRecepcao: [], soStone: [], justificadas: [] };
 	return { naoPagas, vendas };
+}
+
+/** Marca uma venda sem par como explicada (uma por lado e código). */
+export async function justificarVenda(dados: {
+	lado: LadoVenda;
+	codigo: string;
+	justificativa: string;
+	dia: string;
+	valor: number;
+}) {
+	if (dados.lado !== "stone" && dados.lado !== "recepcao") throw new Error("Lado inválido");
+	if (!dados.codigo) throw new Error("Só dá para justificar venda com código da Stone");
+	if (!dados.justificativa) throw new Error("Escreva a justificativa");
+	await db.stone_vendas_justificadas.deleteMany({ where: { lado: dados.lado, codigo: dados.codigo } });
+	await db.stone_vendas_justificadas.create({ data: dados });
+}
+
+export async function desfazerJustificativa(id: string) {
+	await db.stone_vendas_justificadas.delete({ where: { id } });
 }

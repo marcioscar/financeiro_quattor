@@ -6,8 +6,12 @@ import type { Route } from "./+types/conciliacao";
 import { hojeDataCivilUTC, somarDiasISO } from "~/lib/despesas-calendar";
 import { INICIO_CONCILIACAO } from "~/lib/stone";
 import {
+	type LadoVenda,
 	type VendaCartao,
+	type VendaJustificada,
 	confirmarDia,
+	desfazerJustificativa,
+	justificarVenda,
 	getConferenciaCartao,
 	getDiasCartao,
 	type ConferenciaCartao,
@@ -15,6 +19,7 @@ import {
 } from "~/models/conciliacao.server";
 import { sincronizarStone, statusStone } from "~/models/stone.server";
 import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
 import { Badge } from "~/components/ui/badge";
 import {
 	Select,
@@ -75,6 +80,16 @@ export async function action({ request }: Route.ActionArgs) {
 		} else if (intent === "dias") {
 			const lista = JSON.parse(texto(formData, "dias") || "[]") as string[];
 			for (const dia of lista) await confirmarDia(dia);
+		} else if (intent === "justificar") {
+			await justificarVenda({
+				lado: texto(formData, "lado") as LadoVenda,
+				codigo: texto(formData, "codigo"),
+				justificativa: texto(formData, "justificativa"),
+				dia: texto(formData, "dia"),
+				valor: Number(texto(formData, "valor")) || 0,
+			});
+		} else if (intent === "desfazerJustificativa") {
+			await desfazerJustificativa(texto(formData, "id"));
 		} else if (intent === "sincronizar") {
 			const r = await sincronizarStone(45);
 			if (r.erros.length) return { erro: r.erros.join(" · ") };
@@ -419,21 +434,28 @@ function Conferencia({ conferencia }: { conferencia: ConferenciaCartao }) {
 				ok={problemas === 0}
 				titulo='Vendas no cartão: recepção x maquininha'
 				resumo={
-					problemas === 0
-						? `Cada venda de cartão da recepção tem a sua na maquininha (${vendas.batem + vendas.outroDia.length + vendas.codigoDiferente.length} vendas, casadas pelo código da Stone).`
-						: `${problemas} ${problemas === 1 ? "venda sem par" : "vendas sem par"} entre a recepção e a maquininha.`
+					<>
+						{problemas === 0
+							? `Cada venda de cartão da recepção tem a sua na maquininha (${vendas.batem + vendas.outroDia.length + vendas.codigoDiferente.length} vendas, casadas pelo código da Stone).`
+							: `${problemas} ${problemas === 1 ? "venda sem par" : "vendas sem par"} entre a recepção e a maquininha.`}
+						{vendas.justificadas.length
+							? ` ${vendas.justificadas.length} ${vendas.justificadas.length === 1 ? "justificada" : "justificadas"}.`
+							: ""}
+					</>
 				}>
-				{problemas ? (
+				{problemas || vendas.justificadas.length ? (
 					<div className='flex flex-col gap-3 p-2 text-sm'>
 						<ListaVendas
 							titulo='Na recepção e não na maquininha'
 							explicacao='Lançada como cartão, mas nenhuma das maquininhas tem essa venda. Pode ter sido recusada, paga de outro jeito ou passada em outra máquina.'
 							vendas={vendas.soRecepcao}
+							lado='recepcao'
 						/>
 						<ListaVendas
 							titulo='Na maquininha e não na recepção'
 							explicacao='Passou na maquininha e não há venda de cartão com esse código na recepção (lançada em outra forma, ou não lançada).'
 							vendas={vendas.soStone}
+							lado='stone'
 						/>
 						<ListaPares
 							titulo='Valor diferente'
@@ -441,6 +463,7 @@ function Conferencia({ conferencia }: { conferencia: ConferenciaCartao }) {
 							pares={vendas.valorDiferente}
 							alerta
 						/>
+						<ListaJustificadas justificadas={vendas.justificadas} />
 					</div>
 				) : null}
 			</Alerta>
@@ -453,7 +476,17 @@ function descricaoVenda(v: VendaCartao) {
 	return `${rotuloDia(v.dia)} ${v.hora} · ${tipo}`;
 }
 
-function ListaVendas({ titulo, explicacao, vendas }: { titulo: string; explicacao: string; vendas: VendaCartao[] }) {
+function ListaVendas({
+	titulo,
+	explicacao,
+	vendas,
+	lado,
+}: {
+	titulo: string;
+	explicacao: string;
+	vendas: VendaCartao[];
+	lado: LadoVenda;
+}) {
 	if (!vendas.length) return null;
 	return (
 		<section>
@@ -461,15 +494,96 @@ function ListaVendas({ titulo, explicacao, vendas }: { titulo: string; explicaca
 			<p className='mb-1 text-xs text-muted-foreground'>{explicacao}</p>
 			<ul className='divide-y rounded-md border'>
 				{vendas.map((v, i) => (
-					<li key={`${v.codigo}-${i}`} className='flex items-center justify-between gap-3 px-2 py-1.5'>
+					<LinhaVendaSemPar key={`${v.codigo}-${i}`} venda={v} lado={lado} />
+				))}
+			</ul>
+		</section>
+	);
+}
+
+/** Uma venda sem par, com o botão para explicá-la e tirá-la do alerta. */
+function LinhaVendaSemPar({ venda: v, lado }: { venda: VendaCartao; lado: LadoVenda }) {
+	const fetcher = useFetcher<typeof action>();
+	const [aberto, setAberto] = useState(false);
+	const salvando = fetcher.state !== "idle";
+	return (
+		<li className='px-2 py-1.5'>
+			<div className='flex items-center justify-between gap-3'>
+				<span className='min-w-0'>
+					{descricaoVenda(v)}
+					<span className='block truncate text-xs text-muted-foreground'>
+						{v.alunos.length ? v.alunos.join(", ") : (v.apelido ?? "")}
+						{v.codigo ? ` · código ${v.codigo}` : " · sem código da Stone"}
+					</span>
+				</span>
+				<span className='flex shrink-0 items-center gap-2'>
+					<span className='font-mono tabular-nums'>{brl(v.valor)}</span>
+					{v.codigo && !aberto ? (
+						<Button size='sm' variant='outline' className='h-7 px-2 text-xs' onClick={() => setAberto(true)}>
+							Justificar
+						</Button>
+					) : null}
+				</span>
+			</div>
+			{aberto && v.codigo ? (
+				<fetcher.Form method='post' className='mt-1.5 flex items-center gap-2'>
+					<input type='hidden' name='intent' value='justificar' />
+					<input type='hidden' name='lado' value={lado} />
+					<input type='hidden' name='codigo' value={v.codigo} />
+					<input type='hidden' name='dia' value={v.dia} />
+					<input type='hidden' name='valor' value={v.valor} />
+					<Input
+						name='justificativa'
+						required
+						autoFocus
+						placeholder='Ex.: venda de produto, não é da recepção'
+						className='h-8 text-sm'
+					/>
+					<Button type='submit' size='sm' className='h-8' disabled={salvando}>
+						{salvando ? "Salvando…" : "Salvar"}
+					</Button>
+					<Button type='button' size='sm' variant='ghost' className='h-8' onClick={() => setAberto(false)}>
+						Cancelar
+					</Button>
+				</fetcher.Form>
+			) : null}
+			{fetcher.data?.erro ? <p className='mt-1 text-xs text-red-600'>{fetcher.data.erro}</p> : null}
+		</li>
+	);
+}
+
+/** Vendas sem par já explicadas: fora do alerta, mas à vista e reversíveis. */
+function ListaJustificadas({ justificadas }: { justificadas: VendaJustificada[] }) {
+	const fetcher = useFetcher<typeof action>();
+	if (!justificadas.length) return null;
+	return (
+		<section>
+			<p className='font-medium text-muted-foreground'>Justificadas</p>
+			<p className='mb-1 text-xs text-muted-foreground'>Vendas sem par já explicadas; não contam no alerta.</p>
+			<ul className='divide-y rounded-md border'>
+				{justificadas.map((j) => (
+					<li key={j.id} className='flex items-center justify-between gap-3 px-2 py-1.5'>
 						<span className='min-w-0'>
-							{descricaoVenda(v)}
+							{descricaoVenda(j.venda)}
 							<span className='block truncate text-xs text-muted-foreground'>
-								{v.alunos.length ? v.alunos.join(", ") : (v.apelido ?? "")}
-								{v.codigo ? ` · código ${v.codigo}` : " · sem código da Stone"}
+								{j.lado === "stone" ? "só na maquininha" : "só na recepção"} · {j.justificativa}
 							</span>
 						</span>
-						<span className='font-mono tabular-nums'>{brl(v.valor)}</span>
+						<span className='flex shrink-0 items-center gap-2'>
+							<span className='font-mono tabular-nums'>{brl(j.venda.valor)}</span>
+							<fetcher.Form method='post'>
+								<input type='hidden' name='intent' value='desfazerJustificativa' />
+								<input type='hidden' name='id' value={j.id} />
+								<Button
+									type='submit'
+									size='sm'
+									variant='ghost'
+									className='h-7 px-2 text-xs'
+									disabled={fetcher.state !== "idle"}>
+									Desfazer
+								</Button>
+							</fetcher.Form>
+						</span>
 					</li>
 				))}
 			</ul>

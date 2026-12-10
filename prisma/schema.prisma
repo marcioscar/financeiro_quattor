@@ -335,6 +335,24 @@ model saldos {
 
 /// Parcelas de cartão da Stone, uma por parcela de venda (`chave` é o
 /// AcquirerTransactionKey). Vêm dos arquivos diários de conciliação, como no
+/// Venda de cartão sem par entre a recepção e a maquininha que o usuário
+/// explicou na Conciliação (ex.: venda que não é da recepção). Sai do alerta e
+/// fica numa lista à parte, de onde pode ser desfeita. Coleção só deste sistema.
+model stone_vendas_justificadas {
+    id            String   @id @default(auto()) @map("_id") @db.ObjectId
+    /// "stone" (só na maquininha) | "recepcao" (só na recepção)
+    lado          String
+    /// Código da Stone (`acquirerTransactionKey` / `Recebivel.stoneId`).
+    codigo        String
+    justificativa String
+    /// Dia da venda, `YYYY-MM-DD`, e valor, só para mostrar.
+    dia           String
+    valor         Float
+    criadoEm      DateTime @default(now())
+
+    @@index([codigo])
+}
+
 /// brassacoAdm: a captura traz a data prevista e o líquido de cada parcela; o
 /// arquivo do dia do pagamento marca `pagaEm`. Coleção só deste sistema.
 model stone_parcelas {
