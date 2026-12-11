@@ -57,6 +57,10 @@ Routes in `app/routes/*.tsx` handle both loader (data fetching) and action (muta
 
 `app/features/repasse-professores/` + `routes/repasse-professores*.tsx` são uma cópia do Gerencial › Repasse de professores do projeto **recepcao** (mesmo banco Mongo `quattor`), sem a conferência por aula dada (D3), que depende da agenda/turmas do recepcao. As coleções `Aluno`, `Turma`, `PlanoContratado`, `AjusteContrato` e `RepasseProfessorMes` pertencem ao recepcao: o `schema.prisma` daqui declara só os campos usados. **Nunca rode `prisma db push`** com este schema. Ao mudar a regra do repasse no recepcao, replique aqui.
 
+### Conector MCP (só leitura)
+
+`POST /mcp/<FINANCEIRO_MCP_CHAVE>` (ou `POST /mcp` com `Authorization: Bearer <chave>`) é um servidor MCP feito à mão (`app/models/mcp.server.ts`, rota `routes/mcp.ts`, fora do layout): "streamable HTTP" sem sessão, cada POST é JSON-RPC e a resposta vem em JSON. Serve para o Claude (Duet, claude.ai) acompanhar o financeiro, com as ferramentas `pendencias_conciliacao`, `contas_a_pagar` e `fluxo_de_caixa`, que reaproveitam as funções de model das telas. **Nenhuma ferramenta escreve, lança, dá baixa ou paga**; a única gravação é a mesma da tela Conciliação (baixar da Stone os arquivos que faltam, quando são poucos). Sem a variável no servidor o conector fica desligado (401). No Claude: Configurações → Conectores → Adicionar conector personalizado, com `https://<domínio>/mcp/<chave>`.
+
 ### Component organization
 
 - `app/components/ui/` — shadcn/ui components (Button, Card, Dialog, etc.)
@@ -82,6 +86,7 @@ TELEGRAM_BOT_TOKEN            # alerta de vencimentos (bot do @BotFather)
 TELEGRAM_CHAT_ID              # um ou mais chat ids, separados por vírgula
 ALERTA_TOKEN                  # protege GET /api/alerta-vencimentos?token=...
 STONE_KEY                     # API de conciliação da Stone (mesma STONE_CONCILIACAO_CHAVE_1 do recepcao)
+FINANCEIRO_MCP_CHAVE          # liga o conector MCP só de leitura (gerar com `openssl rand -hex 24`)
 ```
 
 ### Deployment
