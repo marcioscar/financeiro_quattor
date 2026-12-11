@@ -82,9 +82,6 @@ POCKETBASE_ADMIN_EMAIL
 POCKETBASE_ADMIN_PASSWORD
 POCKETBASE_COLLECTION         # default: arquivos_compartilhados
 POCKETBASE_FIELD              # default: documento
-TELEGRAM_BOT_TOKEN            # alerta de vencimentos (bot do @BotFather)
-TELEGRAM_CHAT_ID              # um ou mais chat ids, separados por vírgula
-ALERTA_TOKEN                  # protege GET /api/alerta-vencimentos?token=...
 STONE_KEY                     # API de conciliação da Stone (mesma STONE_CONCILIACAO_CHAVE_1 do recepcao)
 FINANCEIRO_MCP_CHAVE          # liga o conector MCP só de leitura (gerar com `openssl rand -hex 24`)
 ```
