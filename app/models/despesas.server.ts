@@ -147,6 +147,25 @@ export async function getContasAPagar() {
 		orderBy: { data: "asc" },
 	});
 }
+export type SituacaoConta = "abertas" | "pagas" | "todas";
+
+/**
+ * Contas da tela Contas a pagar: vencimento entre `de` e `ate` (YYYY-MM-DD,
+ * inclusivos) e situação (em aberto, pagas ou todas).
+ */
+export async function getContasFiltradas(de: string, ate: string, situacao: SituacaoConta) {
+	return db.despesas.findMany({
+		where: {
+			...(situacao === "abertas" ? { pago: false } : situacao === "pagas" ? { pago: true } : {}),
+			data: {
+				gte: new Date(`${de}T00:00:00.000Z`),
+				lte: new Date(`${ate}T23:59:59.999Z`),
+			},
+		},
+		orderBy: { data: "asc" },
+	});
+}
+
 /** Contas em aberto (pago = false) com vencimento entre `de` e `ate` (YYYY-MM-DD, inclusivos). */
 export async function getContasAPagarNoPeriodo(de: string, ate: string) {
 	return db.despesas.findMany({

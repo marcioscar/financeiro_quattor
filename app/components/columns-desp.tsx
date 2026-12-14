@@ -21,6 +21,8 @@ export type DespesaTableOptions = {
 	variant: "despesas" | "contas_a_pagar";
 	enableSelection?: boolean;
 	onEdit?: (despesa: Despesa) => void;
+	/** Mostra a coluna Situação (paga, em aberto ou vencida). */
+	mostrarSituacao?: boolean;
 };
 
 export function getColumns(
@@ -129,6 +131,26 @@ export function getColumns(
 				}).format(new Date(data));
 			},
 		},
+		...(options?.mostrarSituacao
+			? [
+					{
+						id: "situacao",
+						header: "Situação",
+						cell: ({ row }) => {
+							const { pago, data } = row.original;
+							if (pago) return <span className='rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'>Paga</span>;
+							const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+							const vencida = data != null && new Date(data).toISOString().slice(0, 10) < hoje;
+							return vencida ? (
+								<span className='rounded-md bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'>Vencida</span>
+							) : (
+								<span className='rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground'>Em aberto</span>
+							);
+						},
+						enableSorting: false,
+					} as ColumnDef<Despesa>,
+				]
+			: []),
 		{
 			accessorKey: "recibo_path",
 			header: () => <ReceiptText className='size-4 shrink-0' />,

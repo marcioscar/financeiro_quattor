@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { useLoaderData } from "react-router";
+import { useLoaderData, useSearchParams } from "react-router";
 import type { Route } from "./+types/contas";
 import {
-	getContasAPagar,
+	getContasFiltradas,
+	type SituacaoConta,
 	createDespesa,
 	updateDespesa,
 	deleteDespesa,
@@ -15,10 +16,37 @@ import { DialogNovaDespesa } from "~/components/despesas/dialog-nova-despesa";
 import { DialogEditarDespesa } from "~/components/despesas/dialog-editar-despesa";
 import { CabecalhoPagina, Pagina } from "~/components/pagina";
 import type { Despesa } from "~/components/columns-desp";
+import { Input } from "~/components/ui/input";
+import { Button } from "~/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "~/components/ui/select";
 
-export async function loader() {
-	const contas = await getContasAPagar();
-	return { contas };
+const SITUACOES: { valor: SituacaoConta; rotulo: string }[] = [
+	{ valor: "abertas", rotulo: "Em aberto" },
+	{ valor: "pagas", rotulo: "Pagas" },
+	{ valor: "todas", rotulo: "Todas" },
+];
+
+const DIA = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Padrão: o ano corrente inteiro, só as em aberto (como era antes dos filtros). */
+function filtrosPadrao() {
+	const ano = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }).slice(0, 4);
+	return { de: `${ano}-01-01`, ate: `${ano}-12-31`, situacao: "abertas" as SituacaoConta };
+}
+
+export async function loader({ request }: Route.LoaderArgs) {
+	const url = new URL(request.url);
+	const padrao = filtrosPadrao();
+	const deParam = url.searchParams.get("de") ?? "";
+	const ateParam = url.searchParams.get("ate") ?? "";
+	const situacaoParam = url.searchParams.get("situacao");
+	const de = DIA.test(deParam) ? deParam : padrao.de;
+	const ate = DIA.test(ateParam) ? ateParam : padrao.ate;
+	const situacao = SITUACOES.some((s) => s.valor === situacaoParam)
+		? (situacaoParam as SituacaoConta)
+		: padrao.situacao;
+	const contas = await getContasFiltradas(de, ate, situacao);
+	return { contas, filtros: { de, ate, situacao }, padrao };
 }
 
 export async function action({ request }: Route.ActionArgs) {
@@ -190,18 +218,80 @@ export async function action({ request }: Route.ActionArgs) {
 }
 
 export default function Contas() {
-	const { contas } = useLoaderData<typeof loader>();
+	const { contas, filtros, padrao } = useLoaderData<typeof loader>();
 	const [editingConta, setEditingConta] = useState<Despesa | null>(null);
+	const [searchParams, setSearchParams] = useSearchParams();
+
+	function atualizar(nome: "de" | "ate" | "situacao", valor: string) {
+		const params = new URLSearchParams(searchParams);
+		if (!valor || valor === padrao[nome]) params.delete(nome);
+		else params.set(nome, valor);
+		setSearchParams(params, { replace: true });
+	}
+
+	const mudouFiltro =
+		filtros.de !== padrao.de || filtros.ate !== padrao.ate || filtros.situacao !== padrao.situacao;
+	const total = contas.reduce((soma, c) => soma + (c.valor ?? 0), 0);
+	const rotuloSituacao = SITUACOES.find((s) => s.valor === filtros.situacao)?.rotulo ?? "";
 
 	return (
 		<Pagina>
-			<CabecalhoPagina titulo="Contas a pagar" descricao="Despesas ainda não pagas, por vencimento.">
+			<CabecalhoPagina titulo="Contas a pagar" descricao="Contas por vencimento, filtradas por período e situação.">
 				<DialogNovaDespesa variant="contas_a_pagar" />
 			</CabecalhoPagina>
+			<div className="flex flex-wrap items-end gap-3">
+				<label className="flex flex-col gap-1 text-xs text-muted-foreground">
+					De
+					<Input
+						type="date"
+						className="w-[160px] bg-background"
+						value={filtros.de}
+						max={filtros.ate}
+						onChange={(e) => atualizar("de", e.target.value)}
+					/>
+				</label>
+				<label className="flex flex-col gap-1 text-xs text-muted-foreground">
+					Até
+					<Input
+						type="date"
+						className="w-[160px] bg-background"
+						value={filtros.ate}
+						min={filtros.de}
+						onChange={(e) => atualizar("ate", e.target.value)}
+					/>
+				</label>
+				<div className="flex flex-col gap-1 text-xs text-muted-foreground">
+					Situação
+					<Select value={filtros.situacao} onValueChange={(v) => atualizar("situacao", v)}>
+						<SelectTrigger className="w-[140px] bg-background">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{SITUACOES.map((s) => (
+								<SelectItem key={s.valor} value={s.valor}>
+									{s.rotulo}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				</div>
+				{mudouFiltro ? (
+					<Button variant="ghost" onClick={() => setSearchParams({}, { replace: true })}>
+						Limpar filtros
+					</Button>
+				) : null}
+				<p className="ml-auto text-sm text-muted-foreground">
+					{contas.length} {contas.length === 1 ? "conta" : "contas"} · {rotuloSituacao.toLowerCase()} ·{" "}
+					<span className="font-semibold text-foreground tabular-nums">
+						{total.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+					</span>
+				</p>
+			</div>
 			<DataTable
 				columns={getColumns({
 					variant: "contas_a_pagar",
 					onEdit: setEditingConta,
+					mostrarSituacao: true,
 				})}
 				data={contas}
 				getRowId={(row) => row.id}
