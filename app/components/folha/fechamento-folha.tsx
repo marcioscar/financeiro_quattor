@@ -736,12 +736,13 @@ function Comprovante({
 		<div className='flex max-w-44 items-center gap-1'>
 			<label
 				className={cn(
-					"inline-flex size-6 cursor-pointer items-center justify-center rounded-md hover:bg-accent",
+					"inline-flex size-6 cursor-pointer items-center justify-center rounded-md focus-within:ring-2 focus-within:ring-ring hover:bg-accent",
 					desabilitado && "pointer-events-none opacity-50",
 				)}
 				title={url || escolhido ? "Trocar comprovante" : "Anexar comprovante"}>
 				<Paperclip className='size-3.5' />
 				<input
+					tabIndex={0}
 					type='file'
 					accept='.pdf,.jpg,.jpeg,.png,.webp'
 					className='sr-only'

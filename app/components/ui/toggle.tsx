@@ -36,6 +36,8 @@ function Toggle({
   return (
     <TogglePrimitive.Root
       data-slot="toggle"
+      // O Safari pula botões no Tab, a não ser que o tabIndex seja explícito.
+      tabIndex={0}
       className={cn(toggleVariants({ variant, size, className }))}
       {...props}
     />

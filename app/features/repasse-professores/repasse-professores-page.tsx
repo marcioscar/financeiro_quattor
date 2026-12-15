@@ -179,7 +179,7 @@ export function RepasseProfessoresPage({ planos, loaderData, actionData }: Repas
               <label htmlFor="plano" className="text-sm font-medium">
                 Plano
               </label>
-              <select id="plano" name="plano" className={selectClass} defaultValue={planoSelecionado ?? ""} required>
+              <select tabIndex={0} id="plano" name="plano" className={selectClass} defaultValue={planoSelecionado ?? ""} required>
                 <option value="" disabled>
                   Selecione
                 </option>
@@ -197,6 +197,7 @@ export function RepasseProfessoresPage({ planos, loaderData, actionData }: Repas
                   Professor
                 </label>
                 <select
+                  tabIndex={0}
                   id="professor"
                   name="professor"
                   className={selectClass}
@@ -216,7 +217,7 @@ export function RepasseProfessoresPage({ planos, loaderData, actionData }: Repas
               <label htmlFor="mes" className="text-sm font-medium">
                 Mês
               </label>
-              <select id="mes" name="mes" className={selectClass} defaultValue={String(mes)}>
+              <select tabIndex={0} id="mes" name="mes" className={selectClass} defaultValue={String(mes)}>
                 {MESES.map((m) => (
                   <option key={m.valor} value={m.valor}>
                     {m.label}
@@ -229,7 +230,7 @@ export function RepasseProfessoresPage({ planos, loaderData, actionData }: Repas
               <label htmlFor="ano" className="text-sm font-medium">
                 Ano
               </label>
-              <select id="ano" name="ano" className={selectClass} defaultValue={String(ano)}>
+              <select tabIndex={0} id="ano" name="ano" className={selectClass} defaultValue={String(ano)}>
                 {anosDisponiveis().map((a) => (
                   <option key={a} value={a}>
                     {a}

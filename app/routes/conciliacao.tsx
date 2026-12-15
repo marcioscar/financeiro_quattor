@@ -316,6 +316,7 @@ function ResumoPrevisto({ dia: d }: { dia: DiaCartao }) {
 				) : null}
 				{d.ajustes.length ? (
 					<button
+						tabIndex={0}
 						type='button'
 						onClick={() => setAberto((v) => !v)}
 						className='inline-flex items-center gap-0.5 underline-offset-2 hover:underline'>

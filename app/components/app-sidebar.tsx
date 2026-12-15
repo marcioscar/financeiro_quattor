@@ -91,7 +91,7 @@ function Grupo({ grupo, pathname }: { grupo: GrupoMenu; pathname: string }) {
 		<Collapsible open={soIcones || aberto || temAtivo} onOpenChange={setAberto} className='group/grupo'>
 			<SidebarGroup className='py-1'>
 				<SidebarGroupLabel asChild>
-					<CollapsibleTrigger className='w-full uppercase tracking-wider text-[11px] hover:text-sidebar-foreground'>
+					<CollapsibleTrigger tabIndex={0} className='w-full uppercase tracking-wider text-[11px] hover:text-sidebar-foreground'>
 						{grupo.titulo}
 						<ChevronRight className='ml-auto size-3.5 transition-transform group-data-[state=open]/grupo:rotate-90' />
 					</CollapsibleTrigger>

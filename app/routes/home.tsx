@@ -414,6 +414,7 @@ export default function Home() {
 							<div className='inline-flex rounded-md border p-0.5'>
 								{PERIODOS_GRAFICO.map((p) => (
 									<button
+										tabIndex={0}
 										key={p.valor}
 										type='button'
 										onClick={() => setPeriodo(p.valor)}

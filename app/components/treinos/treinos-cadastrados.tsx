@@ -53,6 +53,7 @@ function CartaoGrupo({
 
 	return (
 		<button
+			tabIndex={0}
 			type='button'
 			onClick={onEditar}
 			className='group flex flex-col rounded-lg border bg-card p-3 text-left transition hover:border-orange-300 hover:shadow-sm'>

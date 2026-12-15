@@ -294,6 +294,7 @@ export default function FluxoCaixa({ loaderData }: Route.ComponentProps) {
 					linha={
 						fluxo.atrasados.length ? (
 							<button
+								tabIndex={0}
 								type='button'
 								className='underline-offset-4 hover:underline'
 								onClick={() => setVerAtrasados((v) => !v)}>
